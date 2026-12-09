@@ -1,15 +1,49 @@
 name: sauron-cycle
+
 on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      cycles:
+        description: "Maximum missions to process in this run"
+        required: false
+        default: "5"
+      worker_id:
+        description: "Worker identifier"
+        required: false
+        default: "github-actions"
+
 permissions:
   contents: read
+
 concurrency:
   group: sauron-cycle
   cancel-in-progress: false
+
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run test suite
+        run: python -m pytest -q
+      - name: Run frontend unit tests
+        run: node --test web/tests/*.test.mjs
+
   run-sauron:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,13 +51,46 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: |
+      - name: Install dependencies
+        run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run one Sauron cycle
+      - name: Check required D1 secrets
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_DATABASE_ID: ${{ secrets.CF_DATABASE_ID }}
+          CF_TOKEN_D1: ${{ secrets.CF_TOKEN_D1 }}
+        run: |
+          missing=""
+          for name in CF_ACCOUNT_ID CF_DATABASE_ID CF_TOKEN_D1; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required repository secrets:$missing"
+            echo "Add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - name: Run bounded Sauron cycle
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_DATABASE_ID: ${{ secrets.CF_DATABASE_ID }}
           CF_TOKEN_D1: ${{ secrets.CF_TOKEN_D1 }}
           CF_TOKEN_AI: ${{ secrets.CF_TOKEN_AI }}
-        run: python sauron_core.py
+          SAURON_LLM_PROVIDER: ${{ vars.SAURON_LLM_PROVIDER }}
+          SAURON_LLM_MODEL: ${{ vars.SAURON_LLM_MODEL }}
+          SAURON_LLM_API_KEY: ${{ secrets.SAURON_LLM_API_KEY }}
+          SAURON_ALLOW_PRIVATE_NETWORK: "false"
+          SAURON_MAX_CYCLES: "5"
+        run: |
+          python -m sauron run \
+            --worker-id "${{ inputs.worker_id || 'github-actions' }}" \
+            --cycles "${{ inputs.cycles || '5' }}" \
+            --report artifacts/cycle.json
+      - name: Upload cycle report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sauron-cycle-report
+          path: artifacts/cycle.json
+          if-no-files-found: warn
+          retention-days: 14
