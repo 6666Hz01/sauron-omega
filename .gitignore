@@ -1,4 +1,15 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .env
+artifacts/
+data/
+node_modules/
+.venv/
+venv/
+*.db
+*.sqlite
+*.sqlite3
+.DS_Store
+*.log
