@@ -59,6 +59,10 @@ def build_orchestrator(store: MissionStore, settings: Settings) -> Orchestrator:
 
 
 def cmd_run(args, settings) -> int:
+    if settings.kill_switch:
+        raise ConfigError(
+            "SAURON_KILL_SWITCH is active; mission execution is disabled"
+        )
     limit = args.cycles if args.cycles is not None else settings.max_cycles
     if limit < 0 or limit > 100:
         raise ConfigError("--cycles must be between 0 and 100")
@@ -195,7 +199,12 @@ def cmd_serve(args, settings) -> int:
             file=sys.stderr,
         )
     runner = None
-    if settings.auto_cycle_seconds > 0:
+    if settings.kill_switch:
+        print(
+            "SAURON_KILL_SWITCH is active; the auto-runner will not start.",
+            file=sys.stderr,
+        )
+    elif settings.auto_cycle_seconds > 0:
         runner = AutoRunner(
             service,
             settings.auto_cycle_seconds,

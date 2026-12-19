@@ -52,3 +52,34 @@ the socket to the pinned address.
   JavaScript, logs, screenshots, tests or Git history.
 - `GET /api/config` and `/api/system` expose redacted values only.
 - Runtime settings accept only bounded non-secret operational knobs.
+
+## JARVIS command surface
+
+JARVIS (`POST /api/jarvis`) is a bounded command router, not a shell. It maps a
+fixed vocabulary to existing service methods and refuses consequential commands
+such as `deploy` or `release`. Unknown text may use the configured model for an
+ephemeral answer only; a model cannot turn a message into a shell, file or
+deployment operation. The full vocabulary is documented in
+`docs/API_CONTRACT.md`.
+
+## Kill switch
+
+`SAURON_KILL_SWITCH=true` is an environment-only emergency stop. It blocks
+`/api/engine/run`, the CLI `run` command and the auto-runner. Queueing and
+read-only inspection remain available. It is deliberately not mutable through
+`POST /api/settings`, so a compromised browser session cannot disable it.
+
+## Public API documents
+
+`/api/health` and `/api/openapi.json` (also `/openapi.json`) are public. The
+OpenAPI document contains route and schema metadata only; it contains no
+provider keys, D1 credentials, owner token or runtime secret. All mission,
+evidence, governance and settings data remains owner-authenticated.
+
+## Provider verification
+
+A live Groq free-tier call to `openai/gpt-oss-20b` returned `SAURON_OK` during
+the 2026-12-19 verification session, and real `ai_answer` and `council`
+missions were executed through SQLite with model evidence and a valid hash
+chain. This verifies one provider/model path; it is not a guarantee of uptime,
+quality or free-tier availability. No paid fallback is configured.

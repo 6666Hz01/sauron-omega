@@ -433,3 +433,46 @@ def test_auth_not_configured_fails_closed():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_openapi_is_public_and_jarvis_requires_auth_and_csrf(api_server):
+    base, _ = api_server()
+    contract = requests.get(f"{base}/api/openapi.json", timeout=5)
+    assert contract.status_code == 200
+    assert contract.json()["info"]["version"] == "1.5.0"
+    assert "/api/jarvis" in contract.json()["paths"]
+
+    anonymous = requests.post(
+        f"{base}/api/jarvis", json={"message": "status"}, timeout=5
+    )
+    assert anonymous.status_code == 401
+
+    client = requests.Session()
+    assert login(client, base).status_code == 200
+    missing_csrf = client.post(f"{base}/api/jarvis", json={"message": "status"}, timeout=5)
+    assert missing_csrf.status_code == 403
+
+    response = client.post(
+        f"{base}/api/jarvis",
+        json={"message": "status"},
+        headers={"X-Sauron-Request": "1"},
+        timeout=5,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["intent"] == "status"
+    assert body["result"]["version"] == "1.5.0"
+
+
+def test_kill_switch_blocks_engine_endpoint(api_server):
+    base, _ = api_server(kill_switch=True)
+    client = requests.Session()
+    assert login(client, base).status_code == 200
+    response = client.post(
+        f"{base}/api/engine/run",
+        json={"cycles": 1},
+        headers={"X-Sauron-Request": "1"},
+        timeout=5,
+    )
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "governance_refused"

@@ -44,13 +44,15 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `sauron/sqlite.py` - durable local SQLite adapter and `SqliteMissionStore`
 - `sauron/evidence.py` - hash-chained append-only ledger
 - `sauron/workers.py` - `echo`, `http_probe`, `ai_answer`, `council`
+- `sauron/jarvis.py` - deterministic owner command router (`POST /api/jarvis`)
+- `sauron/openapi.py` - loads `docs/openapi.json`, served publicly
 - `sauron/evaluators.py` - independent evaluation and audit
 - `sauron/governance.py` - approval policy, financial hard block
 - `sauron/planner.py` - optional goal-to-mission JSON planner and validation
 - `sauron/orchestrator.py` - claim -> execute -> record -> evaluate -> finalize
 - `sauron/autonomy.py` - bounded background queue runner
 - `sauron/cli.py` - control plane, including `serve`
-- `sauron/service.py` - operator-facing application service
+- `sauron/service.py` - operator-facing application service, kill-switch gate
 - `sauron/auth.py` - owner token, HMAC session cookies, CSRF checks
 - `sauron/api.py` - HTTP API and static PWA server
 - `web/` - installable command center PWA; `web/tests/` uses `node --test`
@@ -90,7 +92,16 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 18. `http_probe` resolves once, rejects any non-public A/AAAA answer, connects
     to the pinned address, preserves Host/SNI, and never follows redirects.
 19. Runtime settings are non-secret, bounded, atomically written and applied on
-    restart; secrets and network-security toggles are environment-only.
+    restart; secrets, network-security toggles and the kill switch are
+    environment-only.
+20. `SAURON_KILL_SWITCH=true` blocks API/CLI execution and the auto-runner; it
+    does not delete queued missions and is not mutable through `/api/settings`.
+21. JARVIS is a fixed command router, never a shell. It may queue real missions
+    but cannot bypass validation, governance or owner approval.
+22. `docs/openapi.json` is the checked-in contract; keep it aligned with actual
+    routes. `/api/health` and `/api/openapi.json` are the only public API docs.
+23. Groq's current verified default is `openai/gpt-oss-20b`; a configured model
+    is not a claim of uptime or quality.
 
 ## Testing notes
 
@@ -114,6 +125,9 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
   runs a plan whose `auto_run` path executes a real loopback probe.
 - `tests/test_api_service.py` uses the real store and orchestrator; its only
   double is a deterministic fake model gateway.
+- `tests/test_jarvis.py` uses the real service/store/orchestrator for deterministic
+  commands and a labelled fake gateway only for the optional fallback.
+- `tests/test_openapi_contract.py` validates `docs/openapi.json` and every `$ref`.
 - `tests/test_cli.py` runs real subprocesses against the memory backend,
   including explicit `plan --auto-run`.
 - Other external HTTP tests mock `requests`; never describe them as real
@@ -130,6 +144,9 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
   `SAURON_COOKIE_SECURE`, `SAURON_SESSION_TTL_SECONDS`, `SAURON_SSE_SECONDS`
 - Local durability: `SAURON_SQLITE_PATH`, `SAURON_RUNTIME_SETTINGS`
 - Bounded autonomy: `SAURON_AUTO_CYCLE_SECONDS`, `SAURON_AUTO_CYCLE_MISSIONS`
+- Emergency stop: `SAURON_KILL_SWITCH`
+- Optional Groq default: `SAURON_LLM_PROVIDER=groq`,
+  `SAURON_LLM_MODEL=openai/gpt-oss-20b`, key in `SAURON_LLM_API_KEY`
 
 ## Workflow
 

@@ -101,6 +101,7 @@ class Settings:
 
     # Safety
     allow_private_network: bool = False
+    kill_switch: bool = False
     owner_token: str | None = None
 
     # Command application API
@@ -217,6 +218,7 @@ class Settings:
             auto_cycle_seconds=_env_float("SAURON_AUTO_CYCLE_SECONDS", 0.0),
             auto_cycle_missions=_env_int("SAURON_AUTO_CYCLE_MISSIONS", 1),
             allow_private_network=_env_bool("SAURON_ALLOW_PRIVATE_NETWORK", False),
+            kill_switch=_env_bool("SAURON_KILL_SWITCH", False),
             owner_token=_env("SAURON_OWNER_TOKEN"),
             api_token=_env("SAURON_API_TOKEN"),
             session_secret=_env("SAURON_SESSION_SECRET"),

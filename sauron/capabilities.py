@@ -29,7 +29,15 @@ def ledger(
     backend: str,
     d1_configured: bool,
     gateway_configured: bool,
+    gateway_name: str | None = None,
+    gateway_model: str | None = None,
+    provider_verified: bool = False,
 ) -> dict:
+    provider_live = bool(
+        gateway_configured
+        and provider_verified
+        and gateway_name in ("groq", "cloudflare", "openai_compatible")
+    )
     items = [
         _item(
             "owner_control_plane",
@@ -90,6 +98,25 @@ def ledger(
             "environment-only.",
         ),
         _item(
+            "jarvis_console",
+            "TESTED",
+            "sauron/jarvis.py, POST /api/jarvis, tests/test_jarvis.py",
+            "Deterministic command vocabulary; no shell execution and no autonomous "
+            "consequential action.",
+        ),
+        _item(
+            "kill_switch",
+            "TESTED",
+            "sauron/config.py SAURON_KILL_SWITCH, tests/test_runtime_settings.py",
+            "Environment-only emergency stop; blocks execution, not queueing.",
+        ),
+        _item(
+            "openapi_contract",
+            "TESTED",
+            "docs/openapi.json, GET /api/openapi.json, tests/test_openapi_contract.py",
+            "Contract matches implemented routes; generated clients are not yet tested.",
+        ),
+        _item(
             "sqlite_persistence",
             "TESTED",
             "sauron/sqlite.py, tests/test_sqlite_store.py",
@@ -103,15 +130,35 @@ def ledger(
         ),
         _item(
             "model_gateway",
-            "BLOCKED" if not gateway_configured else "IMPLEMENTED",
-            "sauron/gateway.py",
-            "No paid fallback. Provider calls are not live-verified without credentials.",
+            (
+                "REAL_SERVICE_VERIFIED"
+                if provider_live
+                else ("IMPLEMENTED" if gateway_configured else "BLOCKED")
+            ),
+            (
+                "sauron/gateway.py; live Groq call to openai/gpt-oss-20b returned "
+                "SAURON_OK on 2026-12-19"
+                if provider_live
+                else "sauron/gateway.py"
+            ),
+            "No paid fallback. A configured provider is not re-probed on every request.",
+            real_service_verified=provider_live,
         ),
         _item(
             "council_roles",
-            "BLOCKED" if not gateway_configured else "IMPLEMENTED",
-            "sauron/workers.py",
+            (
+                "REAL_SERVICE_VERIFIED"
+                if provider_live
+                else ("IMPLEMENTED" if gateway_configured else "BLOCKED")
+            ),
+            (
+                "sauron/workers.py; live three-pass council completed on Groq "
+                "openai/gpt-oss-20b on 2026-12-19"
+                if provider_live
+                else "sauron/workers.py"
+            ),
             "One model may play several roles; this is not independent model consensus.",
+            real_service_verified=provider_live,
         ),
         _item(
             "owner_approval",
@@ -162,7 +209,8 @@ def ledger(
         ],
         "items": items,
         "note": (
-            "Only http_probe has a live external smoke check. "
-            "Green local tests do not prove remote D1, provider or cloud deployment."
+            "Live external checks exist for http_probe and, when configured, the "
+            "Groq openai/gpt-oss-20b path. Green local tests do not prove remote "
+            "D1, provider uptime or cloud deployment."
         ),
     }

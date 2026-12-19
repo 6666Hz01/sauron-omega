@@ -22,8 +22,11 @@ production readiness.
 | Owner command center (HTTP API + installable PWA) | Implemented and tested on loopback |
 | Council worker (analyst / critic / synthesizer) | Implemented; requires a configured model provider |
 | Sandboxed code-development worker | **Not implemented**; the app says so explicitly |
-| Optional LLM gateway (Groq/OpenAI-compatible/Cloudflare) | Implemented; **no paid calls made** |
-| GitHub Actions automation | Implemented; not executed on GitHub in this session |
+| Optional LLM gateway (Groq/OpenAI-compatible/Cloudflare) | Implemented; live Groq `openai/gpt-oss-20b` verified on 2026-12-19; no paid fallback |
+| JARVIS owner console | Implemented and tested; deterministic commands work without a model |
+| OpenAPI contract | Implemented and validated; served at `/api/openapi.json` |
+| Kill switch | Implemented and tested; blocks execution and the auto-runner |
+| GitHub Actions automation | Implemented; run status is recorded after the push |
 | Deployment / release | **Not performed** (owner approval required) |
 
 The legacy `sauron_core.py` MVSO step 1 cycle is preserved and still passes its
@@ -33,7 +36,7 @@ original 24 tests. It is not the production path.
 
 | Layer | Where it lives |
 |---|---|
-| 1. Control Plane | `sauron/cli.py` (`run`, `submit`, `plan`, `approve`, `status`, `verify-evidence`, `serve`); `sauron/api.py`; `web/` PWA |
+| 1. Control Plane | `sauron/cli.py` (`run`, `submit`, `plan`, `approve`, `status`, `verify-evidence`, `serve`); `sauron/api.py`; `sauron/jarvis.py`; `web/` PWA |
 | 2. Orchestration Engine | `sauron/orchestrator.py`, `sauron/planner.py`, `sauron/autonomy.py` |
 | 3. Agent Organization | `sauron/workers.py`, `sauron/orchestrator.RegistryPlanner`, council roles |
 | 4. Knowledge & Memory | `sauron/store.py`, `sauron/sqlite.py`, `migrations/002_mission_engine.sql` |
@@ -115,6 +118,7 @@ All configuration is environment-only. Never commit real values.
 | `SAURON_RETRY_BASE_SECONDS` | No | Exponential backoff base (default 5) |
 | `SAURON_RETRY_MAX_SECONDS` | No | Backoff cap (default 300) |
 | `SAURON_ALLOW_PRIVATE_NETWORK` | No | SSRF guard override; `false` in production |
+| `SAURON_KILL_SWITCH` | No | Emergency stop; blocks execution and the auto-runner (default `false`) |
 | `SAURON_OWNER_TOKEN` | Approval | Constant-time owner approval token for CLI approval (secret) |
 | `SAURON_API_TOKEN` | Command app | Unlocks the HTTP API/PWA; at least 16 characters (secret) |
 | `SAURON_SESSION_SECRET` | No | Separate cookie-signing key; at least 32 characters. Derived from `SAURON_API_TOKEN` when empty |
@@ -126,11 +130,16 @@ All configuration is environment-only. Never commit real values.
 
 ## Engineering documents
 
-- [`docs/SECURITY.md`](docs/SECURITY.md) — threat model, SSRF/DNS-pinning fix, residual risks.
-- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — auth, routes, settings and capability ledger.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — components, mission lifecycle, trust boundaries and gaps.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — threat model, SSRF/DNS-pinning fix, JARVIS/kill switch, residual risks.
+- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — auth, exact routes, status semantics and capability ledger.
+- [`docs/openapi.json`](docs/openapi.json) — machine-readable contract served at `/api/openapi.json`.
 - [`docs/CAPABILITY_LEDGER.md`](docs/CAPABILITY_LEDGER.md) — truthful implementation status.
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — free-first local/D1/Cloudflare boundaries.
-- [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — exact test and real-probe evidence from 2026-12-19.
+- [`docs/RESOURCE_GOVERNOR.md`](docs/RESOURCE_GOVERNOR.md) — enforced request/execution bounds.
+- [`docs/RECOVERY.md`](docs/RECOVERY.md) — lease recovery, backup and rollback boundaries.
+- [`docs/adr/`](docs/adr/) — architecture decision records.
+- [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — exact test and real-probe evidence.
 
 ## Owner command center
 
@@ -153,6 +162,7 @@ Key API routes:
 | Route | Method | Purpose |
 |---|---|---|
 | `/api/health` | GET | Public liveness only; no secrets |
+| `/api/openapi.json` | GET | Public machine-readable contract |
 | `/api/auth/login` | POST | Exchange the owner token for an HttpOnly session cookie |
 | `/api/auth/session` | GET | Session state |
 | `/api/system` | GET | Redacted capabilities, limits, counts |
@@ -162,6 +172,7 @@ Key API routes:
 | `/api/missions/<id>/cancel` | POST | Cancel a pending or blocked mission |
 | `/api/plans` | POST | Validate explicit steps, or ask the optional model planner, then queue them |
 | `/api/engine/run` | POST | Bounded queue cycle |
+| `/api/jarvis` | POST | Deterministic owner command console |
 | `/api/events/stream` | GET | SSE snapshot stream |
 | `/api/agents`, `/api/governance`, `/api/knowledge`, `/api/alerts` | GET | Operator views |
 | `/api/capabilities` | GET | Truthful capability ledger |
@@ -309,7 +320,7 @@ dispatch.
 
 ## Tests: real vs mocked
 
-`python -m pytest -q` currently reports **199 passed**. The frontend suite runs
+`python -m pytest -q` currently reports **215 passed**. The frontend suite runs
 with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 
 | Test file | Network | Notes |
@@ -330,6 +341,9 @@ with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 | `tests/test_api_service.py` | None | Real store/orchestrator; doubles are a deterministic fake model gateway and a fake planning response. |
 | `tests/test_api_http.py` | Real loopback HTTP | Real `ThreadingHTTPServer`, cookies, CSRF, SSE, static files, verified `http_probe`, duplicate `no_change`, plan creation, a plan that executes a real loopback probe, and owner cancel. |
 | `tests/test_runtime_settings.py` | Real loopback HTTP | Atomic bounded settings, auth/CSRF, environment merge, and the capability ledger; no external service. |
+| `tests/test_jarvis.py` | None | Real service/store/orchestrator; deterministic JARVIS commands, optional fake-gateway fallback, kill switch. |
+| `tests/test_openapi_contract.py` | None | Validates the checked-in OpenAPI document and resolves every `$ref`. |
+| `tests/test_capabilities.py` | None | Proves the ledger does not call a configured-but-unverified provider real. |
 | `web/tests/lib.test.mjs` | None | Pure frontend helpers; no DOM or network. |
 
 No test contacts a remote external service, and no test claims remote D1
@@ -342,7 +356,13 @@ second identical mission produced `no_change` with one `verified_distinct`.
 This end-to-end path was repeated on a real SQLite database: status `verified`,
 `chain_ok: true`, external evidence (HTTP 200, 577 bytes), idempotent duplicate
 reuse, and a second identical probe returned `no_change` with
-`verified_distinct` staying at 1. Remote D1 was not exercised.
+`verified_distinct` staying at 1.
+
+A live Groq free-tier call to `openai/gpt-oss-20b` returned `SAURON_OK` on
+2026-12-19. Real `ai_answer` and `council` missions then ran through the same
+SQLite store: both reached `verified` with `chain_ok: true` and evidence
+`source_type: model`; `verified_distinct` stayed 0 because model evidence is not
+external evidence. Remote D1 was not exercised.
 
 ## Known limitations
 
@@ -358,6 +378,10 @@ reuse, and a second identical probe returned `no_change` with
    is labelled `model`, not `external`.
 5. Evaluation is deterministic and structural. It proves provenance and
    integrity, not semantic truth of arbitrary content.
+6. The OpenAPI contract is checked in and validated, but generated clients and
+   Sider integration are not tested.
+7. Remote D1 concurrency, cloud deployment, sandbox isolation and autonomous
+   evolution remain unverified or not implemented.
 6. Routing is deterministic by mission kind. The council worker performs three
    bounded model passes, but only when a provider is configured; no paid calls
    were made in this session.

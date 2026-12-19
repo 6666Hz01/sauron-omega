@@ -87,6 +87,7 @@ export const api = {
     request("/api/councils", { method: "POST", body: { objective } }),
   chatStatus: () => request("/api/chat/status"),
   chat: (message) => request("/api/chat", { method: "POST", body: { message } }),
+  jarvis: (message) => request("/api/jarvis", { method: "POST", body: { message } }),
   development: () => request("/api/development"),
   evolution: () => request("/api/evolution"),
   config: () => request("/api/config"),

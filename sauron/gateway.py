@@ -118,7 +118,7 @@ def build_gateway(settings: Settings, *, session: Any = None) -> ModelGateway | 
         return OpenAICompatibleGateway(
             settings.llm_base_url or "https://api.groq.com/openai/v1",
             settings.llm_api_key or "",
-            settings.llm_model or "llama-3.1-8b-instant",
+            settings.llm_model or "openai/gpt-oss-20b",
             name="groq",
             timeout=settings.llm_timeout,
             max_attempts=settings.http_max_retries,

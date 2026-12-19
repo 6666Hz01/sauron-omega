@@ -93,7 +93,7 @@ class SauronHTTPServer(ThreadingHTTPServer):
 
 class SauronRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "Sauron/1.4"
+    server_version = "Sauron/1.5"
     sys_version = ""
 
     @property
@@ -316,6 +316,9 @@ class SauronRequestHandler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/health":
             self._send_json(HTTPStatus.OK, self.service.health())
             return
+        if method == "GET" and path in ("/api/openapi.json", "/openapi.json"):
+            self._send_json(HTTPStatus.OK, self.service.openapi())
+            return
         if method == "GET" and path == "/api/auth/session":
             session = self._session()
             self._send_json(
@@ -413,6 +416,11 @@ class SauronRequestHandler(BaseHTTPRequestHandler):
                 return
             body = self._read_json()
             self._send_json(HTTPStatus.OK, self.service.chat(str(body.get("message") or "")))
+        elif method == "POST" and path == "/api/jarvis":
+            if not self._require_csrf():
+                return
+            body = self._read_json()
+            self._send_json(HTTPStatus.OK, self.service.jarvis(str(body.get("message") or "")))
         elif method == "GET" and path == "/api/development":
             self._send_json(HTTPStatus.OK, self.service.development())
         elif method == "GET" and path == "/api/evolution":

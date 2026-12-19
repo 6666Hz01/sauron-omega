@@ -1,4 +1,4 @@
-const CACHE = "sauron-shell-v4";
+const CACHE = "sauron-shell-v5";
 const ASSETS = [
   "/",
   "/index.html",

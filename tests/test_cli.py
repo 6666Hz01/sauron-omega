@@ -73,3 +73,11 @@ def test_run_with_empty_memory_queue_is_idle():
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["reports"][0]["reason"] == "idle"
+
+
+def test_kill_switch_blocks_cli_execution():
+    env = os.environ.copy()
+    env["SAURON_KILL_SWITCH"] = "true"
+    result = run_cli("--backend", "memory", "run", "--cycles", "1", env=env)
+    assert result.returncode == 2
+    assert "kill_switch" in result.stderr.lower()

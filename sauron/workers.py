@@ -237,7 +237,7 @@ class HttpProbeWorker:
             connection.request(
                 "GET",
                 target.request_target,
-                headers={"User-Agent": "sauron-omega/1.4 (+evidence-probe)"},
+                headers={"User-Agent": "sauron-omega/1.5 (+evidence-probe)"},
             )
             response = connection.getresponse()
             status = int(response.status)

@@ -27,7 +27,9 @@ from .evaluators import DeterministicAuditor, DeterministicEvaluator
 from .evidence import sanitize_meta, verify_chain
 from .gateway import ModelGateway, build_gateway
 from .governance import CONSEQUENTIAL_KINDS, FINANCIAL_KINDS, evaluate as govern
+from .jarvis import handle as jarvis_handle
 from .models import Mission, MissionState, now_iso, parse_iso, sha256_hex
+from .openapi import load_spec
 from .orchestrator import Orchestrator, RegistryPlanner
 from .planner import GoalPlanner, validate_steps
 from .redaction import redact
@@ -37,11 +39,11 @@ from .sqlite import SqliteMissionStore
 from .store import InMemoryStore, MissionStore
 from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 KNOWN_KINDS = frozenset({"echo", "http_probe", "ai_answer", "council"})
 PROVIDER_DEFAULT_MODELS = {
     "cloudflare": "@cf/meta/llama-3.1-8b-instruct",
-    "groq": "llama-3.1-8b-instant",
+    "groq": "openai/gpt-oss-20b",
     "openai_compatible": "configured model",
     "none": None,
 }
@@ -86,6 +88,16 @@ AGENT_DEFINITIONS = (
         "capabilities": ["multi-role prompts", "disagreement preserved", "model evidence"],
         "external": False,
         "inline": False,
+    },
+    {
+        "id": "jarvis",
+        "name": "JARVIS Owner Console",
+        "team": "Control",
+        "role": "Routes bounded owner commands to real service operations",
+        "kinds": [],
+        "capabilities": ["deterministic commands", "optional model fallback", "no shell"],
+        "external": False,
+        "inline": True,
     },
     {
         "id": "evaluator",
@@ -343,6 +355,7 @@ class SauronService:
                 "consequential_kinds": sorted(CONSEQUENTIAL_KINDS),
                 "financial_kinds_blocked": sorted(FINANCIAL_KINDS),
                 "autonomous_money_movement": False,
+                "kill_switch": self._settings.kill_switch,
             },
         }
 
@@ -556,6 +569,11 @@ class SauronService:
         return {"mission": self._mission_dict(updated, detail=True)}
 
     def run_engine(self, *, worker_id: str = "command-app", cycles: int = 3) -> dict:
+        if self._settings.kill_switch:
+            raise GovernanceError(
+                "kill switch is active; mission execution is disabled until the "
+                "owner clears SAURON_KILL_SWITCH"
+            )
         if not worker_id or len(worker_id) > 64:
             raise ValidationError("worker_id must be 1-64 characters")
         try:
@@ -779,6 +797,9 @@ class SauronService:
             ),
         }
 
+    def jarvis(self, message: str) -> dict:
+        return jarvis_handle(self, message)
+
     def chat(self, message: str) -> dict:
         if self._gateway is None:
             raise UnavailableError(
@@ -839,11 +860,29 @@ class SauronService:
         }
 
     def capabilities(self) -> dict:
+        gateway_name = self._gateway.name if self._gateway is not None else None
+        gateway_model = self._provider_model() if self._gateway is not None else None
+        provider_verified = False
+        if gateway_name in ("groq", "cloudflare", "openai_compatible"):
+            try:
+                rows = self._store.list_recent_evidence(limit=100, verified_only=True)
+                provider_verified = any(
+                    row.get("source_type") == "model" and row.get("source") == gateway_name
+                    for row in rows
+                )
+            except SauronError:
+                provider_verified = False
         return capability_ledger(
             backend=self._backend_label,
             d1_configured=self._settings.d1_configured(),
             gateway_configured=self._gateway is not None,
+            gateway_name=gateway_name,
+            gateway_model=gateway_model,
+            provider_verified=provider_verified,
         )
+
+    def openapi(self) -> dict:
+        return load_spec()
 
     def settings_catalog(self) -> dict:
         current = {

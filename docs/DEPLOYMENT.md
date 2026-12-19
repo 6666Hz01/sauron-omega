@@ -46,3 +46,29 @@ a capability, report `BLOCKED` and stop safely.
 
 `POST /api/settings` writes `data/runtime_settings.json` atomically. Restart the
 process to apply. Only non-secret bounded operational knobs are accepted.
+
+## Emergency stop and owner console
+
+Set `SAURON_KILL_SWITCH=true` and restart to block mission execution and the
+auto-runner. Queued missions remain intact. The switch is intentionally
+environment-only and is not writable through `POST /api/settings`.
+
+JARVIS is available at `POST /api/jarvis` after owner authentication. It works
+without a model provider for deterministic commands such as `status`,
+`missions`, `mission <id>`, `probe <url>` and `run 1`. It never exposes a shell.
+
+The public API contract is at `/api/openapi.json`; no owner data is public.
+
+## Optional free model provider
+
+Groq is supported through the OpenAI-compatible adapter. The verified default is
+`openai/gpt-oss-20b`:
+
+```bash
+export SAURON_LLM_PROVIDER=groq
+export SAURON_LLM_API_KEY=<free-tier-key>
+export SAURON_LLM_MODEL=openai/gpt-oss-20b
+```
+
+A configured provider is optional. Missing credentials produce `blocked`
+missions, not fabricated answers. No paid fallback is configured.

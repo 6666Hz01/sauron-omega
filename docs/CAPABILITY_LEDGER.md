@@ -1,7 +1,8 @@
 # SAURON OMEGA — Capability Ledger
 
 The runtime ledger is exposed at `GET /api/capabilities`. This document records
-the current conservative status.
+the current conservative status. A route or a UI card is not evidence of a
+working capability.
 
 | Capability | Status | Evidence | Limitation |
 |---|---|---|---|
@@ -14,15 +15,21 @@ the current conservative status.
 | HTTP probe | REAL_SERVICE_VERIFIED | `tests/test_http_worker.py`; live `https://example.com/` returned HTTP 200, 577 bytes on 2026-12-19 | One live smoke check; not a security certification |
 | SSRF / DNS pinning | TESTED | `sauron/workers.py`, `tests/test_http_worker.py` | No external penetration test |
 | Runtime settings | IMPLEMENTED | `sauron/runtime_config.py`, `/api/settings` | Restart required; secrets excluded |
+| JARVIS console | TESTED | `sauron/jarvis.py`, `POST /api/jarvis`, `tests/test_jarvis.py` | Fixed vocabulary; no shell |
+| Kill switch | TESTED | `SAURON_KILL_SWITCH`, `tests/test_jarvis.py`, `tests/test_cli.py` | Environment-only; blocks execution, not queueing |
+| OpenAPI contract | TESTED | `docs/openapi.json`, `GET /api/openapi.json`, `tests/test_openapi_contract.py` | Contract matches routes; generated clients not tested |
 | SQLite persistence | TESTED | `sauron/sqlite.py`, `tests/test_sqlite_store.py` | Single-host file DB |
 | D1 persistence | BLOCKED unless configured | `sauron/d1.py`, `migrations/` | Remote connectivity not verified |
-| Model gateway | BLOCKED unless configured | `sauron/gateway.py` | No paid fallback |
-| Council roles | BLOCKED unless configured | `sauron/workers.py` | One model may play several roles |
+| Model gateway | REAL_SERVICE_VERIFIED after a verified model mission in the store | Live call returned `SAURON_OK` on 2026-12-19 | Configured but unverified providers stay IMPLEMENTED; no paid fallback |
+| Council roles | REAL_SERVICE_VERIFIED after verified model evidence in the store | Live three-pass council completed on 2026-12-19 | One model may play several roles; not independent model consensus |
 | Owner approval | IMPLEMENTED | `sauron/governance.py` | Protected operations fail closed |
 | Sandboxed code execution | NOT_IMPLEMENTED | `sauron/service.py` | No isolation boundary |
-| Cloud runtime | NOT_IMPLEMENTED | `README.md` | ThreadingHTTPServer is not Workers |
+| Cloud runtime | NOT_IMPLEMENTED | `README.md` | `ThreadingHTTPServer` is not Workers |
 | Autonomous evolution | NOT_IMPLEMENTED | `sauron/service.py` | No self-modification path |
 | Financial actions | BLOCKED | `sauron/governance.py` | No autonomous money movement |
 | Final frontend | NOT_MEASURED | `web/` | Sider redesign not integrated |
 
-Only `http_probe` currently has a live external smoke check. Remote D1, provider and cloud deployment remain unverified.
+Live external checks: `http_probe` against `example.com`, and a Groq
+`openai/gpt-oss-20b` gateway/council run. Remote D1 and cloud deployment remain
+unverified. Green local tests do not prove remote D1, provider uptime or cloud
+deployment.
