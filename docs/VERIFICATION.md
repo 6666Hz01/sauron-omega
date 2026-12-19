@@ -6,7 +6,7 @@ Date: 2026-12-19 (UTC). Environment: local Linux container, Python 3.13 venv.
 
 ```text
 $ .venv/bin/python -m pytest -q
-223 passed in 24.61s
+229 passed in 25.72s
 
 $ node --test web/tests/*.test.mjs
 7 passed
@@ -92,11 +92,15 @@ The local preview on port 12000 was restarted from this commit and checked over
 HTTPS:
 
 ```text
-GET /api/health          -> version 1.6.0, backend sqlite, auth_configured true
-GET /api/openapi.json    -> info.version 1.6.0, 29 paths
+GET /api/health          -> version 1.7.0, backend sqlite, auth_configured true
+GET /api/openapi.json    -> info.version 1.7.0, 29 paths
 POST /api/auth/login     -> authenticated true, role owner
 POST /api/jarvis         -> intent status, provider groq/openai/gpt-oss-20b
 POST /api/jarvis         -> "prove 8": accepted true, chain true, audit true
+POST /api/jarvis         -> "openalex graph neural networks": queued kind openalex_search
+POST /api/engine/run     -> mission 9 verified
+POST /api/jarvis         -> "prove 9": accepted true, chain true, audit true,
+                            distinct true, openalex_search external 200 (5 results)
 GET /api/capabilities    -> http_probe REAL_SERVICE_VERIFIED,
                             model_gateway REAL_SERVICE_VERIFIED,
                             jarvis_console TESTED, kill_switch TESTED
@@ -128,3 +132,36 @@ run [('verified', 'verified')]
 
 The proof re-read persisted evidence; it did not trust the worker's success
 message. The `--report` file contains `mission_id`, `run` and `proof`.
+
+## OpenAlex live connector
+
+A real request to the public OpenAlex API returned HTTP 200 and usable results:
+
+```text
+status success
+elapsed_ms 586
+content OpenAlex: 3 result(s) for 'graph neural networks' (total 1308708)
+evidence [('openalex_search', 'external', 'https://api.openalex.org/works?...',
+           200, 3)]
+```
+
+A fresh SQLite database then executed and proved the same connector through
+`sauron prove`:
+
+```text
+status verified
+accepted true
+verified_distinct true
+chain true
+audit true
+evidence [('openalex_search', 'external', 200, 3)]
+run [('verified', 'verified')]
+```
+
+The live preview (version 1.7.0) also queued mission 9 through JARVIS,
+executed it, and proved it: `accepted true`, chain true, audit true,
+`verified_distinct true`, with 5 OpenAlex results.
+
+This proves one real public research source, normalized external evidence and
+the proof path. It does not prove a full scientific discovery workflow,
+hypothesis generation, experiment execution or source completeness.

@@ -19,7 +19,7 @@ from .orchestrator import Orchestrator, RegistryPlanner
 from .service import SauronService
 from .sqlite import SqliteMissionStore
 from .store import D1MissionStore, InMemoryStore, MissionStore
-from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker
+from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker, OpenAlexWorker
 
 
 def build_store(args, settings: Settings) -> MissionStore:
@@ -47,6 +47,11 @@ def build_orchestrator(store: MissionStore, settings: Settings) -> Orchestrator:
         [
             EchoWorker(),
             HttpProbeWorker(
+                allow_private=settings.allow_private_network,
+                max_bytes=settings.max_response_bytes,
+                timeout=settings.http_timeout,
+            ),
+            OpenAlexWorker(
                 allow_private=settings.allow_private_network,
                 max_bytes=settings.max_response_bytes,
                 timeout=settings.http_timeout,

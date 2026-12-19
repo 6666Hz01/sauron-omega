@@ -80,6 +80,10 @@ kinds are rejected. Consequential kinds require recorded owner approval.
 `http_probe` accepts only `GET`, public HTTP(S) URLs, no embedded credentials
 and no credential-looking query parameters.
 
+`openalex_search` requires a `query` of 1-200 characters and an optional
+`limit` of 1-10. It calls the fixed public host `https://api.openalex.org/works`
+and records normalized external evidence; no API key is used.
+
 The response contains `mission`, `created` and `submitted_by`. `created: false`
 means the dedupe key already existed; the existing mission is returned.
 
@@ -110,7 +114,7 @@ without a model:
 help | status | capabilities | agents | alerts | governance
 knowledge [query] | research | councils | settings
 missions [limit] | mission <id> | evidence <id> | prove <id>
-probe <url> | plan <goal> | run [1-5]
+probe <url> | openalex <query> | plan <goal> | run [1-5]
 approve <id> | cancel <id> [reason] | chat <text>
 ```
 

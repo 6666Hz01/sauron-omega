@@ -439,7 +439,7 @@ def test_openapi_is_public_and_jarvis_requires_auth_and_csrf(api_server):
     base, _ = api_server()
     contract = requests.get(f"{base}/api/openapi.json", timeout=5)
     assert contract.status_code == 200
-    assert contract.json()["info"]["version"] == "1.6.0"
+    assert contract.json()["info"]["version"] == "1.7.0"
     assert "/api/jarvis" in contract.json()["paths"]
 
     anonymous = requests.post(
@@ -461,7 +461,7 @@ def test_openapi_is_public_and_jarvis_requires_auth_and_csrf(api_server):
     assert response.status_code == 200
     body = response.json()
     assert body["intent"] == "status"
-    assert body["result"]["version"] == "1.6.0"
+    assert body["result"]["version"] == "1.7.0"
 
 
 def test_kill_switch_blocks_engine_endpoint(api_server):

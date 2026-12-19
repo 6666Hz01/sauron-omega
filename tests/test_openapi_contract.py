@@ -25,7 +25,7 @@ def test_openapi_contract_is_valid_and_covers_core_routes():
     spec = load_spec()
     validate(spec)
     assert spec["openapi"].startswith("3.")
-    assert spec["info"]["version"] == "1.6.0"
+    assert spec["info"]["version"] == "1.7.0"
     required = {
         "/api/health",
         "/api/openapi.json",

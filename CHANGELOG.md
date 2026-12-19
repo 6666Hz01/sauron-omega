@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0 — 2026-12-19
+
+### Added
+
+- `openalex_search` worker: fixed-host OpenAlex literature search with normalized
+  title/year/citation/DOI evidence, pinned DNS, size cap, timeout and no API key.
+- `openalex <query>` JARVIS command and `sauron prove --kind openalex_search`.
+- `tests/test_openalex_worker.py`: real loopback transport, non-2xx evidence,
+  query/limit rejection and service validation.
+- Live OpenAlex evidence and a `REAL_SERVICE_VERIFIED` connector entry in the
+  capability ledger.
+
+### Changed
+
+- Scientific engine moves from `NOT_IMPLEMENTED` to `IMPLEMENTED` for one
+  literature connector; it is not a full hypothesis/experiment engine.
+- Version bumped to `1.7.0`.
+
+### Unchanged
+
+- No remote D1 verification, cloud deployment, sandboxed code execution,
+  autonomous money movement, economic engine or physical frontier.
+
 ## 1.6.0 — 2026-12-19
 
 ### Added

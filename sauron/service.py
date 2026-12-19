@@ -38,10 +38,10 @@ from .runtime_config import catalog as runtime_catalog
 from .runtime_config import load_overrides, save_overrides
 from .sqlite import SqliteMissionStore
 from .store import InMemoryStore, MissionStore
-from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker
+from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker, OpenAlexWorker
 
-VERSION = "1.6.0"
-KNOWN_KINDS = frozenset({"echo", "http_probe", "ai_answer", "council"})
+VERSION = "1.7.0"
+KNOWN_KINDS = frozenset({"echo", "http_probe", "openalex_search", "ai_answer", "council"})
 PROVIDER_DEFAULT_MODELS = {
     "cloudflare": "@cf/meta/llama-3.1-8b-instruct",
     "groq": "openai/gpt-oss-20b",
@@ -67,6 +67,16 @@ AGENT_DEFINITIONS = (
         "role": "Collects real external HTTP evidence",
         "kinds": ["http_probe"],
         "capabilities": ["GET only", "SSRF guard", "size cap", "hash chain"],
+        "external": True,
+        "inline": False,
+    },
+    {
+        "id": "openalex_search",
+        "name": "OpenAlex Research",
+        "team": "Research",
+        "role": "Searches OpenAlex and records normalized external research evidence",
+        "kinds": ["openalex_search"],
+        "capabilities": ["fixed host", "external evidence", "JSON validation", "hash chain"],
         "external": True,
         "inline": False,
     },
@@ -177,6 +187,11 @@ class SauronService:
                     max_bytes=settings.max_response_bytes,
                     timeout=settings.http_timeout,
                 ),
+                OpenAlexWorker(
+                    allow_private=settings.allow_private_network,
+                    max_bytes=settings.max_response_bytes,
+                    timeout=settings.http_timeout,
+                ),
                 AiWorker(self._gateway),
                 CouncilWorker(self._gateway),
             ]
@@ -226,7 +241,13 @@ class SauronService:
         }
 
     def allowed_kinds(self) -> list[str]:
-        priority = {"echo": 0, "http_probe": 1, "council": 2, "ai_answer": 3}
+        priority = {
+            "echo": 0,
+            "http_probe": 1,
+            "openalex_search": 2,
+            "council": 3,
+            "ai_answer": 4,
+        }
         return sorted(
             set(self._planner.kinds) | set(CONSEQUENTIAL_KINDS),
             key=lambda kind: (priority.get(kind, 10), kind),
@@ -324,6 +345,7 @@ class SauronService:
         capabilities = {
             "missions": True,
             "http_probe": True,
+            "openalex_search": True,
             "planner": True,
             "model_planner": self._gateway is not None,
             "council": self._gateway is not None,
@@ -423,6 +445,8 @@ class SauronService:
             raise ValidationError("payload must be at most 16 KiB")
         if kind == "http_probe":
             self._validate_probe_payload(payload)
+        if kind == "openalex_search":
+            self._validate_openalex_payload(payload)
         try:
             priority = int(data.get("priority", 0))
             max_attempts = int(data.get("max_attempts", 3))
@@ -560,6 +584,20 @@ class SauronService:
         method = str(payload.get("method") or "GET").upper()
         if method != "GET":
             raise ValidationError("only GET is allowed")
+
+    @staticmethod
+    def _validate_openalex_payload(payload: dict) -> None:
+        query = payload.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValidationError("openalex_search payload requires a query")
+        if len(query.strip()) > 200:
+            raise ValidationError("openalex query must be at most 200 characters")
+        try:
+            limit = int(payload.get("limit") or 5)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("openalex limit must be an integer") from exc
+        if not 1 <= limit <= 10:
+            raise ValidationError("openalex limit must be between 1 and 10")
 
     def approve(self, mission_id: int, *, actor: str = "owner") -> dict:
         mission = self._store.get(mission_id)

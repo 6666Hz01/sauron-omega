@@ -45,7 +45,7 @@ def test_help_and_status_work_without_a_model():
 
     status = handle(svc, "status")
     assert status["intent"] == "status"
-    assert status["result"]["version"] == "1.6.0"
+    assert status["result"]["version"] == "1.7.0"
     assert status["result"]["policy"]["kill_switch"] is False
 
     capabilities = handle(svc, "capabilities")
@@ -115,3 +115,13 @@ def test_prove_command_returns_a_proof():
     assert result["intent"] == "prove"
     assert result["result"]["accepted"] is True
     assert result["result"]["chain"]["ok"] is True
+
+
+def test_openalex_command_queues_a_research_mission():
+    svc = service(gateway=None)
+    result = handle(svc, "openalex graph neural networks")
+    assert result["intent"] == "openalex"
+    mission = result["result"]["mission"]
+    assert mission["kind"] == "openalex_search"
+    assert mission["status"] == "pending"
+    assert mission["payload"]["query"] == "graph neural networks"

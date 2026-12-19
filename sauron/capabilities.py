@@ -173,10 +173,18 @@ def ledger(
             "Consequential operations fail closed without owner approval.",
         ),
         _item(
+            "openalex_connector",
+            "REAL_SERVICE_VERIFIED",
+            "sauron/workers.py; live OpenAlex query returned HTTP 200 with 3 results "
+            "for 'graph neural networks' on 2026-12-19",
+            "One public source; no API key, no paid fallback, no guarantee of source completeness.",
+            real_service_verified=True,
+        ),
+        _item(
             "scientific_discovery_engine",
-            "NOT_IMPLEMENTED",
-            "sauron/workers.py",
-            "No OpenAlex/Crossref/arXiv connector or experiment runner exists yet.",
+            "IMPLEMENTED",
+            "sauron/workers.py (openalex_search), sauron/evaluators.py",
+            "One literature-search connector; no hypothesis design, experiment runner or contradiction engine yet.",
         ),
         _item(
             "economic_product_engine",
@@ -251,8 +259,8 @@ def ledger(
         ],
         "items": items,
         "note": (
-            "Live external checks exist for http_probe and, when configured, the "
-            "Groq openai/gpt-oss-20b path. Green local tests do not prove remote "
-            "D1, provider uptime or cloud deployment."
+            "Live external checks exist for http_probe, OpenAlex and, when "
+            "configured, the Groq openai/gpt-oss-20b path. Green local tests do "
+            "not prove remote D1, provider uptime or cloud deployment."
         ),
     }

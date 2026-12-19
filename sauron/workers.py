@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import http.client
 import ipaddress
+import json
 import socket
 import ssl
 import time
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from .errors import ValidationError
 from .gateway import ModelGateway
@@ -237,7 +238,7 @@ class HttpProbeWorker:
             connection.request(
                 "GET",
                 target.request_target,
-                headers={"User-Agent": "sauron-omega/1.6 (+evidence-probe)"},
+                headers={"User-Agent": "sauron-omega/1.7 (+evidence-probe)"},
             )
             response = connection.getresponse()
             status = int(response.status)
@@ -293,6 +294,167 @@ class HttpProbeWorker:
             meta=meta,
         )
         summary = f"HTTP {status} {total} bytes from {target.url} in {elapsed_ms}ms"
+        return ExecutionResult.success(summary, [draft], execution_time_ms=elapsed_ms)
+
+
+class OpenAlexWorker:
+    """Search OpenAlex and persist normalized external research evidence.
+
+    The base host is fixed.  The query is user input, but it is only placed in
+    the query string of the trusted OpenAlex endpoint; it cannot redirect the
+    connection.  The connection is still pinned to one validated address.
+    """
+
+    kind = "openalex_search"
+    base_url = "https://api.openalex.org/works"
+
+    def __init__(
+        self,
+        *,
+        base_url: str | None = None,
+        allow_private: bool = False,
+        max_bytes: int = 262_144,
+        timeout: float = 20.0,
+    ):
+        self._base_url = base_url or self.base_url
+        self._allow_private = allow_private
+        self._max_bytes = max_bytes
+        self._timeout = timeout
+
+    def can_handle(self, mission: Mission) -> bool:
+        return mission.kind == self.kind
+
+    def execute(self, mission: Mission) -> ExecutionResult:
+        payload = mission.payload or {}
+        query = str(payload.get("query") or "").strip()
+        if not query:
+            return ExecutionResult.failed("openalex query is required")
+        if len(query) > 200:
+            return ExecutionResult.failed("openalex query must be at most 200 characters")
+        try:
+            limit = int(payload.get("limit") or 5)
+        except (TypeError, ValueError):
+            return ExecutionResult.failed("openalex limit must be numeric")
+        if not 1 <= limit <= 10:
+            return ExecutionResult.failed("openalex limit must be between 1 and 10")
+
+        params = urlencode(
+            {
+                "search": query,
+                "per-page": limit,
+                "select": "id,display_name,publication_year,cited_by_count,doi",
+            }
+        )
+        try:
+            target = resolve_target(
+                f"{self._base_url}?{params}", allow_private=self._allow_private
+            )
+        except ValidationError as exc:
+            return ExecutionResult.failed(str(exc))
+
+        started = time.monotonic()
+        connection: http.client.HTTPConnection | None = None
+        try:
+            if target.scheme == "https":
+                connection = _PinnedHTTPSConnection(target, self._timeout)
+            else:
+                connection = _PinnedHTTPConnection(target, self._timeout)
+            connection.request(
+                "GET",
+                target.request_target,
+                headers={"User-Agent": "sauron-omega/1.7 (+openalex-research)"},
+            )
+            response = connection.getresponse()
+            status = int(response.status)
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = response.read(8192)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > self._max_bytes:
+                    return ExecutionResult.failed(
+                        f"response exceeded {self._max_bytes} bytes"
+                    )
+                chunks.append(chunk)
+        except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+            return ExecutionResult.failed(f"request failed: {exc.__class__.__name__}")
+        finally:
+            if connection is not None:
+                connection.close()
+
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        body = b"".join(chunks)
+        if status < 200 or status >= 300:
+            return ExecutionResult.failed(
+                f"OpenAlex returned HTTP {status}",
+                evidence=[
+                    EvidenceDraft(
+                        kind=self.kind,
+                        source_type=EvidenceSource.EXTERNAL,
+                        source=target.url,
+                        content=f"HTTP {status}",
+                        meta={"provider": "openalex", "status": status},
+                    )
+                ],
+                execution_time_ms=elapsed_ms,
+            )
+        if total == 0:
+            return ExecutionResult.failed("OpenAlex returned an empty response")
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return ExecutionResult.failed("OpenAlex returned invalid JSON")
+        if not isinstance(data, dict):
+            return ExecutionResult.failed("OpenAlex returned an unexpected JSON shape")
+        results = data.get("results")
+        if not isinstance(results, list) or not results:
+            return ExecutionResult.failed("OpenAlex returned no results")
+
+        items = []
+        for row in results[:limit]:
+            if not isinstance(row, dict):
+                continue
+            items.append(
+                {
+                    "id": row.get("id"),
+                    "title": row.get("display_name"),
+                    "year": row.get("publication_year"),
+                    "cited_by_count": row.get("cited_by_count"),
+                    "doi": row.get("doi"),
+                }
+            )
+        if not items:
+            return ExecutionResult.failed("OpenAlex results had no usable records")
+
+        meta_block = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        content = canonical_json(
+            {
+                "provider": "openalex",
+                "query": query,
+                "total": meta_block.get("count"),
+                "results": items,
+            }
+        )
+        draft = EvidenceDraft(
+            kind=self.kind,
+            source_type=EvidenceSource.EXTERNAL,
+            source=target.url,
+            content=content,
+            meta={
+                "provider": "openalex",
+                "query": query,
+                "result_count": len(items),
+                "status": status,
+                "content_length": total,
+                "elapsed_ms": elapsed_ms,
+            },
+        )
+        summary = (
+            f"OpenAlex: {len(items)} result(s) for '{query}' "
+            f"(total {meta_block.get('count')}) in {elapsed_ms}ms"
+        )
         return ExecutionResult.success(summary, [draft], execution_time_ms=elapsed_ms)
 
 

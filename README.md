@@ -16,7 +16,7 @@ production readiness.
 | Bounded auto-runner | Implemented and tested; runs only while `serve` is alive |
 | Owner plan composer + optional model planner | Implemented and tested; model is optional |
 | Evidence ledger + hash chain | Implemented and tested |
-| Real external execution path | Implemented (`http_probe`), tested against a real local HTTP server |
+| Real external execution path | Implemented (`http_probe`, `openalex_search`), tested against real local servers and live public endpoints |
 | Independent evaluation | Implemented and tested |
 | End-to-end proof (`sauron prove`) | Implemented and tested; re-checks chain, result hash, evaluator and auditor |
 | Governance / owner approval | Implemented and tested |
@@ -41,7 +41,7 @@ original 24 tests. It is not the production path.
 | 2. Orchestration Engine | `sauron/orchestrator.py`, `sauron/planner.py`, `sauron/autonomy.py` |
 | 3. Agent Organization | `sauron/workers.py`, `sauron/orchestrator.RegistryPlanner`, council roles |
 | 4. Knowledge & Memory | `sauron/store.py`, `sauron/sqlite.py`, `migrations/002_mission_engine.sql` |
-| 5. Scientific Engine | `sauron/evaluators.py`, `sauron/evidence.py` |
+| 5. Scientific Engine | `sauron/workers.py` (`openalex_search`), `sauron/evaluators.py`, `sauron/evidence.py` |
 | 6. Execution Fabric | `sauron/workers.HttpProbeWorker`, `sauron/gateway.py`, `sauron/autonomy.py`, GitHub Actions |
 | 7. Security & Governance | `sauron/auth.py`, `sauron/governance.py`, `sauron/redaction.py`, `sauron/config.py` |
 | 8. Observability & Evolution | `mission_events`, evidence ledger, SSE snapshots, autonomy status, JSON cycle reports |
@@ -77,6 +77,11 @@ python -m sauron --backend sqlite prove --kind http_probe \
   --text "prove example.com" --payload '{"url":"https://example.com/"}' \
   --report artifacts/proof.json
 python -m sauron --backend sqlite prove --id 1
+
+# Real OpenAlex research connector (no API key, external evidence)
+python -m sauron --backend sqlite prove --kind openalex_search \
+  --text "research graph neural networks" \
+  --payload '{"query":"graph neural networks","limit":3}'
 
 # Owner command center (HTTP API + installable PWA)
 export SAURON_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -225,6 +230,7 @@ triggers reject `UPDATE` and `DELETE` on both audit tables.
 |---|---|---|
 | `echo` | `deterministic` | Pipeline self-test. Verifiable, but **not** external research. |
 | `http_probe` | `external` | Real HTTP observation of a public URL. Counts as `verified_distinct`. |
+| `openalex_search` | `external` | Real OpenAlex search with normalized titles, years, citation counts and DOIs. Counts as `verified_distinct`. |
 | `council` | `model` | Three bounded model passes (analyst, critic, synthesizer) with preserved disagreement. |
 | `ai_answer` | `model` | Optional model answer. Blocked when no provider is configured. |
 | `deploy`, `release`, ... | any | Consequential: requires recorded owner approval. |
@@ -254,6 +260,18 @@ Evidence rules:
 Only `GET` is allowed, redirects are not followed, private/loopback/link-local
 addresses are blocked unless `SAURON_ALLOW_PRIVATE_NETWORK=true`, responses are
 size-capped, and non-2xx or empty bodies are failures.
+
+### `openalex_search` payload
+
+```json
+{"query": "graph neural networks", "limit": 3}
+```
+
+The base host is fixed to `https://api.openalex.org/works`; the query is only a
+search parameter. The response is validated as JSON with a non-empty `results`
+list, normalized into a small evidence record, and persisted as `external`
+evidence. No API key is used. An empty result set is a failure, not a fake
+success.
 
 ## Reliability semantics
 
@@ -329,7 +347,7 @@ dispatch.
 
 ## Tests: real vs mocked
 
-`python -m pytest -q` currently reports **223 passed**. The frontend suite runs
+`python -m pytest -q` currently reports **229 passed**. The frontend suite runs
 with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 
 | Test file | Network | Notes |
@@ -354,6 +372,7 @@ with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 | `tests/test_openapi_contract.py` | None | Validates the checked-in OpenAPI document and resolves every `$ref`. |
 | `tests/test_capabilities.py` | None | Proves the ledger does not call a configured-but-unverified provider real. |
 | `tests/test_prove.py` | Real loopback HTTP for the external proof; no provider | Re-checks chain, result hash, evaluator and auditor; rejects pending/blocked and reports `no_change`. |
+| `tests/test_openalex_worker.py` | Real loopback HTTP fixture; not live OpenAlex | Validates the connector, non-2xx evidence, query/limit rejection and service validation. |
 | `web/tests/lib.test.mjs` | None | Pure frontend helpers; no DOM or network. |
 
 No test contacts a remote external service, and no test claims remote D1
@@ -392,6 +411,9 @@ external evidence. Remote D1 was not exercised.
    Sider integration are not tested.
 7. Remote D1 concurrency, cloud deployment, sandbox isolation and autonomous
    evolution remain unverified or not implemented.
+7a. The scientific engine currently has one real connector (OpenAlex). It does
+   not yet provide hypothesis design, experiment execution, contradiction
+   detection or a full research workflow.
 8. Routing is deterministic by mission kind. The council worker performs three
    bounded model passes only when a provider is configured; the free Groq path
    was verified, with no paid fallback.

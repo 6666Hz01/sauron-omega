@@ -18,7 +18,7 @@ from .models import (
 )
 from .redaction import contains_secret
 
-EXTERNAL_KINDS = frozenset({"http_probe", "external_research", "data_fetch"})
+EXTERNAL_KINDS = frozenset({"http_probe", "openalex_search", "external_research", "data_fetch"})
 PLACEHOLDER_MARKERS = ("lorem ipsum", "placeholder", "<insert", "fixme", "tbd", "todo:")
 
 

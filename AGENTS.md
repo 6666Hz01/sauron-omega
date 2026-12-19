@@ -46,7 +46,7 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `sauron/store.py` - `InMemoryStore` and `D1MissionStore`
 - `sauron/sqlite.py` - durable local SQLite adapter and `SqliteMissionStore`
 - `sauron/evidence.py` - hash-chained append-only ledger
-- `sauron/workers.py` - `echo`, `http_probe`, `ai_answer`, `council`
+- `sauron/workers.py` - `echo`, `http_probe`, `openalex_search`, `ai_answer`, `council`
 - `sauron/jarvis.py` - deterministic owner command router (`POST /api/jarvis`)
 - `sauron/openapi.py` - loads `docs/openapi.json`, served publicly
 - `sauron/prove.py` - independent end-to-end proof: chain, result hash, evaluator, auditor
@@ -111,6 +111,9 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
     non-rejected evaluation. It never turns pending/failed/blocked into proof.
 25. Proof is structural and deterministic. It does not establish semantic truth,
     remote D1 behavior, provider uptime or cloud deployment.
+26. `openalex_search` is a fixed-host public connector. It requires a query,
+    records external evidence, and treats empty results or non-2xx responses as
+    failures. It is not a full scientific discovery engine.
 
 ## Testing notes
 
@@ -139,7 +142,10 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `tests/test_openapi_contract.py` validates `docs/openapi.json` and every `$ref`.
 - `tests/test_prove.py` uses a real loopback HTTP server for the external proof;
   it also covers duplicate `no_change`, pending rejection, blocked-model
-  rejection and the CLI path. No provider is contacted.
+  rejection, tamper detection and the CLI path. No provider is contacted.
+- `tests/test_openalex_worker.py` uses a real loopback HTTP fixture for the
+  OpenAlex connector, not a mocked transport. Live OpenAlex evidence is in
+  `docs/VERIFICATION.md`.
 - `tests/test_cli.py` runs real subprocesses against the memory backend,
   including explicit `plan --auto-run`.
 - Other external HTTP tests mock `requests`; never describe them as real

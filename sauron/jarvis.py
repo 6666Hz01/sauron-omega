@@ -16,8 +16,8 @@ from .redaction import redact
 HELP_TEXT = (
     "Commands: help, status, capabilities, agents, alerts, governance, "
     "knowledge [query], research, councils, settings, missions [limit], "
-    "mission <id>, evidence <id>, prove <id>, probe <url>, plan <goal>, "
-    "run [1-5], approve <id>, cancel <id> [reason], chat <text>."
+    "mission <id>, evidence <id>, prove <id>, probe <url>, openalex <query>, "
+    "plan <goal>, run [1-5], approve <id>, cancel <id> [reason], chat <text>."
 )
 
 _CONSEQUENTIAL = frozenset(
@@ -120,6 +120,22 @@ def handle(service, message: str) -> dict:
             "probe",
             result,
             message="Probe queued. Use 'run 1' to execute it, then 'mission <id>'.",
+        )
+    if command in ("openalex", "papers", "literature"):
+        query = " ".join(args).strip()
+        if not query:
+            raise ValidationError("openalex requires a query")
+        result = service.submit(
+            {
+                "text": f"JARVIS OpenAlex research: {query}",
+                "kind": "openalex_search",
+                "payload": {"query": query},
+            }
+        )
+        return _result(
+            "openalex",
+            result,
+            message="Research mission queued. Use 'run 1' to execute it, then 'prove <id>'.",
         )
     if command == "plan":
         goal = " ".join(args).strip()

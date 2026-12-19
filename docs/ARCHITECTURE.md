@@ -27,7 +27,7 @@ MissionStore                         Evidence ledger
 (InMemory / SQLite / D1)             (hash chain, append-only)
         |
         v
-Workers: echo | http_probe | ai_answer | council
+Workers: echo | http_probe | openalex_search | ai_answer | council
 ```
 
 There is no hidden second execution path. Every worker result passes through
@@ -43,7 +43,7 @@ a terminal state is written.
 | Orchestration | `sauron/orchestrator.py`, `sauron/planner.py` | TESTED |
 | Agent interfaces | `sauron/agents.py`, `sauron/service.py` catalogue | IMPLEMENTED |
 | Persistent memory | `sauron/store.py`, `sauron/sqlite.py`, `sauron/d1.py`, `migrations/` | SQLite TESTED; D1 BLOCKED without remote credentials |
-| Scientific engine | `http_probe`, research views, evidence ledger | REAL_SERVICE_VERIFIED for one external probe |
+| Scientific engine | `openalex_search`, `http_probe`, evidence ledger | OpenAlex connector REAL_SERVICE_VERIFIED; one source only |
 | Execution fabric | HTTP GET probes and model calls | PARTIAL; no sandboxed code execution |
 | Security/governance | `sauron/governance.py`, `sauron/auth.py`, `sauron/redaction.py` | TESTED |
 | Observability | `/api/system`, `/api/events`, `/api/alerts`, SSE | IMPLEMENTED |
@@ -115,5 +115,7 @@ to turn a pending, failed, blocked, rejected or cancelled mission into a proof.
 - No remote D1 verification in this environment.
 - No multi-tenant RBAC; the product is owner-controlled.
 - No independent second-model consensus; council roles are one model.
-- No scientific source connectors, economic engine, technology radar,
-  integration hub, autonomy-level enforcement or physical frontier yet.
+- Scientific engine has one connector (OpenAlex); no hypothesis design,
+  experiment runner or contradiction engine yet.
+- No economic engine, technology radar, integration hub, autonomy-level
+  enforcement or physical frontier yet.

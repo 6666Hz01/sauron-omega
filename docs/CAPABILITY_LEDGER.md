@@ -24,7 +24,8 @@ working capability.
 | Model gateway | REAL_SERVICE_VERIFIED after a verified model mission in the store | Live call returned `SAURON_OK` on 2026-12-19 | Configured but unverified providers stay IMPLEMENTED; no paid fallback |
 | Council roles | REAL_SERVICE_VERIFIED after verified model evidence in the store | Live three-pass council completed on 2026-12-19 | One model may play several roles; not independent model consensus |
 | Owner approval | IMPLEMENTED | `sauron/governance.py` | Protected operations fail closed |
-| Scientific discovery engine | NOT_IMPLEMENTED | `sauron/workers.py` | No OpenAlex/Crossref/arXiv connector or experiment runner |
+| OpenAlex connector | REAL_SERVICE_VERIFIED | `sauron/workers.py`, live OpenAlex query 2026-12-19 | One public source; no key or paid fallback |
+| Scientific discovery engine | IMPLEMENTED | `sauron/workers.py`, `sauron/evaluators.py` | One literature connector; no hypothesis/experiment workflow |
 | Economic/product engine | NOT_IMPLEMENTED | `sauron/service.py` | No market/product/revenue worker; no financial action |
 | Technology radar | NOT_IMPLEMENTED | `docs/ARCHITECTURE.md` | No automated repository/release/license scanner |
 | Integration hub | NOT_IMPLEMENTED | `sauron/gateway.py` | Only optional model provider and HTTP probe adapters |
