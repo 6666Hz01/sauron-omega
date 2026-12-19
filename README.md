@@ -26,7 +26,7 @@ production readiness.
 | JARVIS owner console | Implemented and tested; deterministic commands work without a model |
 | OpenAPI contract | Implemented and validated; served at `/api/openapi.json` |
 | Kill switch | Implemented and tested; blocks execution and the auto-runner |
-| GitHub Actions automation | Implemented; run status is recorded after the push |
+| GitHub Actions automation | [CI run 50530418738](https://github.com/6666Hz01/sauron-omega/actions/runs/50530418738) passed on Python 3.11/3.13 and web tests (2026-12-19) |
 | Deployment / release | **Not performed** (owner approval required) |
 
 The legacy `sauron_core.py` MVSO step 1 cycle is preserved and still passes its
@@ -367,9 +367,9 @@ external evidence. Remote D1 was not exercised.
 ## Known limitations
 
 1. Remote D1 has not been exercised; only local SQLite with the same SQL.
-2. `http_probe` now resolves once, validates every A/AAAA answer, and connects
-   to the pinned IP with Host/SNI preserved; no external penetration test has
-   been performed.
+2. `http_probe` resolves once, validates every A/AAAA answer, and connects to
+   the pinned IP with Host/SNI preserved; no external penetration test has been
+   performed.
 3. Long worker calls are heartbeated in the background. If the process dies,
    the lease expires and another worker recovers the mission; a stale worker
    that resumes after losing its lease will fail its finalize guard rather than
@@ -382,25 +382,26 @@ external evidence. Remote D1 was not exercised.
    Sider integration are not tested.
 7. Remote D1 concurrency, cloud deployment, sandbox isolation and autonomous
    evolution remain unverified or not implemented.
-6. Routing is deterministic by mission kind. The council worker performs three
-   bounded model passes, but only when a provider is configured; no paid calls
-   were made in this session.
-7. The Development and Evolution views are honest placeholders: there is no
+8. Routing is deterministic by mission kind. The council worker performs three
+   bounded model passes only when a provider is configured; the free Groq path
+   was verified, with no paid fallback.
+9. The Development and Evolution views are honest placeholders: there is no
    sandboxed code-execution worker, proposal store, rollback store, or
    self-modification path. They report "Not connected" rather than simulate.
-8. `--backend auto` selects D1 only when all three D1 values are configured.
-   `--backend sqlite` is a durable local fallback; it does not prove the remote
-   D1 deployment works. SSE is single-process, there is no multi-user role
-   model, and notifications are local to an open tab (no push service).
-9. The auto-runner is bounded but process-local. It stops when `serve` stops;
-   it is not a 24/7 scheduler and does not create missions on its own.
-10. The model planner is optional and untrusted. Its output is structurally
+10. `--backend auto` selects D1 only when all three D1 values are configured.
+    `--backend sqlite` is a durable local fallback; it does not prove the remote
+    D1 deployment works. SSE is single-process, there is no multi-user role
+    model, and notifications are local to an open tab (no push service).
+11. The auto-runner is bounded but process-local. It stops when `serve` stops;
+    it is not a 24/7 scheduler and does not create missions on its own.
+12. The model planner is optional and untrusted. Its output is structurally
     validated and governed, not fact-checked; without a provider only explicit
     steps work.
-11. Frontend tests cover pure helpers; browser behavior was checked manually
+13. Frontend tests cover pure helpers; browser behavior was checked manually
     against a loopback server, not with an automated browser suite.
-12. GitHub Actions has not been executed in this session, and no deployment or
-    release was performed.
+14. CI run `50530418738` passed, but the scheduled `sauron-cycle` job still needs
+    D1 repository secrets and was not run. No merge, release or deployment was
+    performed.
 
 ## Owner actions required
 
@@ -419,7 +420,8 @@ external evidence. Remote D1 was not exercised.
 7. For a durable local run, set `SAURON_SQLITE_PATH` and start with
    `--backend sqlite`; for background queue execution set
    `SAURON_AUTO_CYCLE_SECONDS`. The runner stops with the server process.
-8. Review and approve any commit, push, release, or deployment. None was made.
+8. Review and approve any merge, release or deployment. The owner-approved
+   branch push was performed; `main` is unchanged.
 
 ## Next highest-value engineering step
 

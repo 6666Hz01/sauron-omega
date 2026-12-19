@@ -6,7 +6,7 @@ Date: 2026-12-19 (UTC). Environment: local Linux container, Python 3.13 venv.
 
 ```text
 $ .venv/bin/python -m pytest -q
-215 passed in 23.46s
+215 passed in 23.40s
 
 $ node --test web/tests/*.test.mjs
 7 passed
@@ -68,3 +68,19 @@ counts {'by_state': {'verified': 2}, 'verified_distinct': 0, 'evidence_entries':
 This proves one real provider/model path and that model evidence is labelled
 `model`, not `external`. It does not prove provider uptime, answer quality,
 independent model consensus or remote D1.
+
+## GitHub Actions
+
+The pushed branch `omega/super-max-final` at commit `2efef3a` triggered CI run
+[run 50530418738](https://github.com/6666Hz01/sauron-omega/actions/runs/50530418738) on 2026-12-19. Result: **success**.
+
+```text
+tests (3.11)  passed
+tests (3.13)  passed
+web-tests     passed
+```
+
+The run installed `requirements.txt` and executed the full Python and frontend
+suites on GitHub-hosted runners. It does not prove remote D1 or the scheduled
+`sauron-cycle` job; that job still requires D1 repository secrets and was not
+run.
