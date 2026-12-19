@@ -40,11 +40,12 @@ def test_help_and_status_work_without_a_model():
     svc = service(gateway=None)
     help_result = handle(svc, "help")
     assert help_result["intent"] == "help"
+    assert "prove <id>" in help_result["message"]
     assert "probe <url>" in help_result["message"]
 
     status = handle(svc, "status")
     assert status["intent"] == "status"
-    assert status["result"]["version"] == "1.5.0"
+    assert status["result"]["version"] == "1.6.0"
     assert status["result"]["policy"]["kill_switch"] is False
 
     capabilities = handle(svc, "capabilities")
@@ -103,3 +104,14 @@ def test_kill_switch_blocks_engine_but_not_queueing():
         svc.run_engine(cycles=1)
     with pytest.raises(ValidationError):
         handle(svc, "run 99")
+
+
+def test_prove_command_returns_a_proof():
+    svc = service(gateway=None)
+    submitted = svc.submit({"text": "jarvis proof", "kind": "echo"})
+    mission_id = submitted["mission"]["id"]
+    handle(svc, "run 1")
+    result = handle(svc, f"prove {mission_id}")
+    assert result["intent"] == "prove"
+    assert result["result"]["accepted"] is True
+    assert result["result"]["chain"]["ok"] is True

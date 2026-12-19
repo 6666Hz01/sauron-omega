@@ -12,6 +12,7 @@ working capability.
 | Retry / lease recovery | TESTED | `tests/test_orchestrator.py` | No distributed scheduler |
 | Evidence hash chain | TESTED | `sauron/evidence.py`, `tests/test_sauron_core.py` | Local verification |
 | Independent evaluation | TESTED | `sauron/evaluators.py`, `tests/test_evaluator.py` | Deterministic, not a second model |
+| End-to-end proof | TESTED | `sauron/prove.py`, `tests/test_prove.py`, `sauron prove` | Structural, not semantic truth |
 | HTTP probe | REAL_SERVICE_VERIFIED | `tests/test_http_worker.py`; live `https://example.com/` returned HTTP 200, 577 bytes on 2026-12-19 | One live smoke check; not a security certification |
 | SSRF / DNS pinning | TESTED | `sauron/workers.py`, `tests/test_http_worker.py` | No external penetration test |
 | Runtime settings | IMPLEMENTED | `sauron/runtime_config.py`, `/api/settings` | Restart required; secrets excluded |
@@ -23,6 +24,12 @@ working capability.
 | Model gateway | REAL_SERVICE_VERIFIED after a verified model mission in the store | Live call returned `SAURON_OK` on 2026-12-19 | Configured but unverified providers stay IMPLEMENTED; no paid fallback |
 | Council roles | REAL_SERVICE_VERIFIED after verified model evidence in the store | Live three-pass council completed on 2026-12-19 | One model may play several roles; not independent model consensus |
 | Owner approval | IMPLEMENTED | `sauron/governance.py` | Protected operations fail closed |
+| Scientific discovery engine | NOT_IMPLEMENTED | `sauron/workers.py` | No OpenAlex/Crossref/arXiv connector or experiment runner |
+| Economic/product engine | NOT_IMPLEMENTED | `sauron/service.py` | No market/product/revenue worker; no financial action |
+| Technology radar | NOT_IMPLEMENTED | `docs/ARCHITECTURE.md` | No automated repository/release/license scanner |
+| Integration hub | NOT_IMPLEMENTED | `sauron/gateway.py` | Only optional model provider and HTTP probe adapters |
+| Physical frontier | NOT_IMPLEMENTED | `docs/ARCHITECTURE.md` | No simulation, digital twin, robotics or telemetry |
+| Autonomy levels | NOT_IMPLEMENTED | `sauron/governance.py` | Level 0-5 metadata is not enforced per network |
 | Sandboxed code execution | NOT_IMPLEMENTED | `sauron/service.py` | No isolation boundary |
 | Cloud runtime | NOT_IMPLEMENTED | `README.md` | `ThreadingHTTPServer` is not Workers |
 | Autonomous evolution | NOT_IMPLEMENTED | `sauron/service.py` | No self-modification path |

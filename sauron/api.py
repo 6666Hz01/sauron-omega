@@ -93,7 +93,7 @@ class SauronHTTPServer(ThreadingHTTPServer):
 
 class SauronRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "Sauron/1.5"
+    server_version = "Sauron/1.6"
     sys_version = ""
 
     @property

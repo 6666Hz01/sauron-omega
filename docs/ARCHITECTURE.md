@@ -20,6 +20,8 @@ SauronService (validation, serialization, bounded triggers)       ModelGateway
         v
 Orchestrator (claim -> govern -> execute -> evidence -> evaluate -> audit)
         |                                   |
+        |                                   +--> sauron prove (independent re-check)
+        |                                   |
         v                                   v
 MissionStore                         Evidence ledger
 (InMemory / SQLite / D1)             (hash chain, append-only)
@@ -45,6 +47,7 @@ a terminal state is written.
 | Execution fabric | HTTP GET probes and model calls | PARTIAL; no sandboxed code execution |
 | Security/governance | `sauron/governance.py`, `sauron/auth.py`, `sauron/redaction.py` | TESTED |
 | Observability | `/api/system`, `/api/events`, `/api/alerts`, SSE | IMPLEMENTED |
+| End-to-end proof | `sauron/prove.py`, `sauron prove`, JARVIS `prove <id>` | TESTED (structural) |
 | Controlled evolution | proposal/rollback surfaces | NOT_IMPLEMENTED |
 
 ## Mission lifecycle
@@ -88,6 +91,10 @@ owner-approval invariants.
 external evidence. Re-observing identical bytes is `no_change`, not a new
 verified result and not a failure.
 
+`sauron prove` reloads the mission and evidence, recomputes the chain and result
+hash, reruns the evaluator and auditor, and emits an `accepted` flag. It refuses
+to turn a pending, failed, blocked, rejected or cancelled mission into a proof.
+
 ## Trust boundaries
 
 - Browser: receives no provider, D1 or owner secrets; only an HttpOnly session.
@@ -108,3 +115,5 @@ verified result and not a failure.
 - No remote D1 verification in this environment.
 - No multi-tenant RBAC; the product is owner-controlled.
 - No independent second-model consensus; council roles are one model.
+- No scientific source connectors, economic engine, technology radar,
+  integration hub, autonomy-level enforcement or physical frontier yet.

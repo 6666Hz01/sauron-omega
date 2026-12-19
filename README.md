@@ -18,6 +18,7 @@ production readiness.
 | Evidence ledger + hash chain | Implemented and tested |
 | Real external execution path | Implemented (`http_probe`), tested against a real local HTTP server |
 | Independent evaluation | Implemented and tested |
+| End-to-end proof (`sauron prove`) | Implemented and tested; re-checks chain, result hash, evaluator and auditor |
 | Governance / owner approval | Implemented and tested |
 | Owner command center (HTTP API + installable PWA) | Implemented and tested on loopback |
 | Council worker (analyst / critic / synthesizer) | Implemented; requires a configured model provider |
@@ -36,7 +37,7 @@ original 24 tests. It is not the production path.
 
 | Layer | Where it lives |
 |---|---|
-| 1. Control Plane | `sauron/cli.py` (`run`, `submit`, `plan`, `approve`, `status`, `verify-evidence`, `serve`); `sauron/api.py`; `sauron/jarvis.py`; `web/` PWA |
+| 1. Control Plane | `sauron/cli.py` (`run`, `submit`, `plan`, `approve`, `status`, `verify-evidence`, `prove`, `serve`); `sauron/api.py`; `sauron/jarvis.py`; `web/` PWA |
 | 2. Orchestration Engine | `sauron/orchestrator.py`, `sauron/planner.py`, `sauron/autonomy.py` |
 | 3. Agent Organization | `sauron/workers.py`, `sauron/orchestrator.RegistryPlanner`, council roles |
 | 4. Knowledge & Memory | `sauron/store.py`, `sauron/sqlite.py`, `migrations/002_mission_engine.sql` |
@@ -70,6 +71,12 @@ python -m sauron --backend sqlite run --cycles 1
 # Owner plan composer from the CLI
 python -m sauron --backend sqlite plan --goal "two checks" \
   --steps '[{"text":"one","kind":"echo"},{"text":"two","kind":"echo"}]' --auto-run
+
+# End-to-end proof: execute a real external mission and emit a proof report
+python -m sauron --backend sqlite prove --kind http_probe \
+  --text "prove example.com" --payload '{"url":"https://example.com/"}' \
+  --report artifacts/proof.json
+python -m sauron --backend sqlite prove --id 1
 
 # Owner command center (HTTP API + installable PWA)
 export SAURON_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -139,7 +146,9 @@ All configuration is environment-only. Never commit real values.
 - [`docs/RESOURCE_GOVERNOR.md`](docs/RESOURCE_GOVERNOR.md) — enforced request/execution bounds.
 - [`docs/RECOVERY.md`](docs/RECOVERY.md) — lease recovery, backup and rollback boundaries.
 - [`docs/adr/`](docs/adr/) — architecture decision records.
+- [`docs/PROVE.md`](docs/PROVE.md) — proof semantics, usage and boundaries.
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — exact test and real-probe evidence.
+- [`CHANGELOG.md`](CHANGELOG.md) — versioned change history.
 
 ## Owner command center
 
@@ -320,7 +329,7 @@ dispatch.
 
 ## Tests: real vs mocked
 
-`python -m pytest -q` currently reports **215 passed**. The frontend suite runs
+`python -m pytest -q` currently reports **223 passed**. The frontend suite runs
 with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 
 | Test file | Network | Notes |
@@ -344,6 +353,7 @@ with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 | `tests/test_jarvis.py` | None | Real service/store/orchestrator; deterministic JARVIS commands, optional fake-gateway fallback, kill switch. |
 | `tests/test_openapi_contract.py` | None | Validates the checked-in OpenAPI document and resolves every `$ref`. |
 | `tests/test_capabilities.py` | None | Proves the ledger does not call a configured-but-unverified provider real. |
+| `tests/test_prove.py` | Real loopback HTTP for the external proof; no provider | Re-checks chain, result hash, evaluator and auditor; rejects pending/blocked and reports `no_change`. |
 | `web/tests/lib.test.mjs` | None | Pure frontend helpers; no DOM or network. |
 
 No test contacts a remote external service, and no test claims remote D1

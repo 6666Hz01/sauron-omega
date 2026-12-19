@@ -76,6 +76,12 @@ def ledger(
             "Deterministic evaluator, not a second model provider.",
         ),
         _item(
+            "end_to_end_proof",
+            "TESTED",
+            "sauron/prove.py, tests/test_prove.py, `sauron prove`",
+            "Structural proof of chain, result hash, evaluator and auditor; not semantic truth.",
+        ),
+        _item(
             "http_probe",
             "REAL_SERVICE_VERIFIED",
             "tests/test_http_worker.py; live https://example.com/ returned HTTP 200, "
@@ -165,6 +171,42 @@ def ledger(
             "IMPLEMENTED",
             "sauron/governance.py, sauron/auth.py",
             "Consequential operations fail closed without owner approval.",
+        ),
+        _item(
+            "scientific_discovery_engine",
+            "NOT_IMPLEMENTED",
+            "sauron/workers.py",
+            "No OpenAlex/Crossref/arXiv connector or experiment runner exists yet.",
+        ),
+        _item(
+            "economic_product_engine",
+            "NOT_IMPLEMENTED",
+            "sauron/service.py",
+            "No market, product or revenue-evidence worker exists; no financial action is permitted.",
+        ),
+        _item(
+            "technology_radar",
+            "NOT_IMPLEMENTED",
+            "docs/ARCHITECTURE.md",
+            "No automated repository/release/license scanner exists yet.",
+        ),
+        _item(
+            "integration_hub",
+            "NOT_IMPLEMENTED",
+            "sauron/gateway.py",
+            "Only the optional model provider and HTTP probe adapters exist.",
+        ),
+        _item(
+            "physical_frontier",
+            "NOT_IMPLEMENTED",
+            "docs/ARCHITECTURE.md",
+            "No simulation, digital twin, robotics or hardware telemetry integration.",
+        ),
+        _item(
+            "autonomy_levels",
+            "NOT_IMPLEMENTED",
+            "sauron/governance.py",
+            "Owner approval and financial blocks exist, but Level 0-5 metadata is not enforced per network.",
         ),
         _item(
             "sandboxed_code_execution",

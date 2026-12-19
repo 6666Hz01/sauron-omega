@@ -6,7 +6,7 @@ Date: 2026-12-19 (UTC). Environment: local Linux container, Python 3.13 venv.
 
 ```text
 $ .venv/bin/python -m pytest -q
-215 passed in 23.75s
+223 passed in 24.61s
 
 $ node --test web/tests/*.test.mjs
 7 passed
@@ -15,7 +15,8 @@ $ node --test web/tests/*.test.mjs
 The Python suite includes real loopback HTTP servers, real SQLite files and
 real threads. It does not contact remote D1 or a paid model provider. New
 coverage includes JARVIS deterministic commands, kill-switch enforcement, the
-public OpenAPI route and OpenAPI schema validation.
+public OpenAPI route, OpenAPI schema validation and `sauron prove` (including
+tampered-result and tampered-evidence rejection).
 
 ## Real external mission path
 
@@ -91,10 +92,11 @@ The local preview on port 12000 was restarted from this commit and checked over
 HTTPS:
 
 ```text
-GET /api/health          -> version 1.5.0, backend sqlite, auth_configured true
-GET /api/openapi.json    -> info.version 1.5.0, 29 paths
+GET /api/health          -> version 1.6.0, backend sqlite, auth_configured true
+GET /api/openapi.json    -> info.version 1.6.0, 29 paths
 POST /api/auth/login     -> authenticated true, role owner
 POST /api/jarvis         -> intent status, provider groq/openai/gpt-oss-20b
+POST /api/jarvis         -> "prove 8": accepted true, chain true, audit true
 GET /api/capabilities    -> http_probe REAL_SERVICE_VERIFIED,
                             model_gateway REAL_SERVICE_VERIFIED,
                             jarvis_console TESTED, kill_switch TESTED
@@ -103,3 +105,26 @@ GET /api/capabilities    -> http_probe REAL_SERVICE_VERIFIED,
 This is an isolated local preview, not a cloud deployment. The capability
 statuses reflect evidence already in the local SQLite store, including the real
 Groq run recorded above.
+
+## `sauron prove` live external proof
+
+A fresh SQLite database was used with a real `http_probe` mission:
+
+```text
+$ SAURON_SQLITE_PATH=/tmp/prove-live.db python -m sauron --backend sqlite prove \
+    --kind http_probe --text "prove example.com" \
+    --payload '{"url":"https://example.com/"}' --report /tmp/proof.json
+exit=0
+
+status verified
+accepted true
+verified_distinct true
+chain true entries 1
+result_integrity true
+audit true
+evidence [('external', 200, 577)]
+run [('verified', 'verified')]
+```
+
+The proof re-read persisted evidence; it did not trust the worker's success
+message. The `--report` file contains `mission_id`, `run` and `proof`.

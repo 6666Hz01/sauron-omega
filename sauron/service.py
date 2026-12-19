@@ -32,6 +32,7 @@ from .models import Mission, MissionState, now_iso, parse_iso, sha256_hex
 from .openapi import load_spec
 from .orchestrator import Orchestrator, RegistryPlanner
 from .planner import GoalPlanner, validate_steps
+from .prove import prove as prove_mission
 from .redaction import redact
 from .runtime_config import catalog as runtime_catalog
 from .runtime_config import load_overrides, save_overrides
@@ -39,7 +40,7 @@ from .sqlite import SqliteMissionStore
 from .store import InMemoryStore, MissionStore
 from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 KNOWN_KINDS = frozenset({"echo", "http_probe", "ai_answer", "council"})
 PROVIDER_DEFAULT_MODELS = {
     "cloudflare": "@cf/meta/llama-3.1-8b-instruct",
@@ -96,6 +97,16 @@ AGENT_DEFINITIONS = (
         "role": "Routes bounded owner commands to real service operations",
         "kinds": [],
         "capabilities": ["deterministic commands", "optional model fallback", "no shell"],
+        "external": False,
+        "inline": True,
+    },
+    {
+        "id": "prover",
+        "name": "Mission Prover",
+        "team": "Governance",
+        "role": "Re-checks persisted evidence, result integrity and audit before proof",
+        "kinds": [],
+        "capabilities": ["end-to-end proof", "hash-chain check", "no self-certification"],
         "external": False,
         "inline": True,
     },
@@ -320,6 +331,7 @@ class SauronService:
             "development": False,
             "evolution": False,
             "owner_approval": bool(self._settings.api_token or self._settings.owner_token),
+            "prove": True,
         }
         return {
             "ok": True,
@@ -799,6 +811,15 @@ class SauronService:
 
     def jarvis(self, message: str) -> dict:
         return jarvis_handle(self, message)
+
+    def prove(self, mission_id: int) -> dict:
+        try:
+            mission_id = int(mission_id)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("mission id must be an integer") from exc
+        if mission_id < 1:
+            raise ValidationError("mission id must be positive")
+        return prove_mission(self._store, mission_id)
 
     def chat(self, message: str) -> dict:
         if self._gateway is None:

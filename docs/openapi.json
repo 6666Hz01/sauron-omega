@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "SAURON OMEGA API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Owner-authenticated API for the SAURON mission engine. Mutating browser requests require the X-Sauron-Request: 1 header. A successful HTTP status does not by itself mean a mission is verified; read mission.status, evidence and chain_ok."
   },
   "servers": [

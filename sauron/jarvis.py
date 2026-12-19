@@ -16,8 +16,8 @@ from .redaction import redact
 HELP_TEXT = (
     "Commands: help, status, capabilities, agents, alerts, governance, "
     "knowledge [query], research, councils, settings, missions [limit], "
-    "mission <id>, evidence <id>, probe <url>, plan <goal>, run [1-5], "
-    "approve <id>, cancel <id> [reason], chat <text>."
+    "mission <id>, evidence <id>, prove <id>, probe <url>, plan <goal>, "
+    "run [1-5], approve <id>, cancel <id> [reason], chat <text>."
 )
 
 _CONSEQUENTIAL = frozenset(
@@ -101,6 +101,10 @@ def handle(service, message: str) -> dict:
                 "evidence": detail["evidence"],
             },
         )
+    if command in ("prove", "proof"):
+        if not args:
+            raise ValidationError("prove requires a mission id")
+        return _result("prove", service.prove(_int_arg(args[0], "mission id")))
     if command in ("probe", "http_probe"):
         if len(args) != 1:
             raise ValidationError("probe requires exactly one URL")

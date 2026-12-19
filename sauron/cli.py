@@ -178,6 +178,47 @@ def cmd_verify_evidence(args, settings) -> int:
     return 0 if ok else 1
 
 
+def cmd_prove(args, settings) -> int:
+    if args.id is None and not args.text:
+        raise ConfigError("prove requires either --id or --text")
+    store = build_store(args, settings)
+    service = SauronService(store, settings)
+    run = None
+    if args.id is not None:
+        mission_id = args.id
+        if args.run:
+            run = service.run_engine(worker_id=args.worker_id, cycles=1)
+    else:
+        payload = {}
+        if args.payload:
+            try:
+                payload = json.loads(args.payload)
+            except ValueError as exc:
+                raise ConfigError(f"--payload is not valid JSON: {exc}") from exc
+            if not isinstance(payload, dict):
+                raise ConfigError("--payload must be a JSON object")
+        submitted = service.submit(
+            {
+                "text": args.text,
+                "kind": args.kind,
+                "payload": payload,
+                "dedupe_key": args.dedupe_key,
+            }
+        )
+        mission_id = submitted["mission"]["id"]
+        if not args.no_run:
+            run = service.run_engine(worker_id=args.worker_id, cycles=1)
+    proof = service.prove(mission_id)
+    payload_out = {"mission_id": mission_id, "run": run, "proof": proof}
+    text = json.dumps(payload_out, indent=2, sort_keys=True)
+    print(text)
+    if args.report:
+        path = Path(args.report)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text + "\n", encoding="utf-8")
+    return 0 if proof["accepted"] else 1
+
+
 def cmd_serve(args, settings) -> int:
     logging.basicConfig(
         level=logging.INFO,
@@ -268,6 +309,20 @@ def build_parser() -> argparse.ArgumentParser:
     verify = sub.add_parser("verify-evidence", help="verify a mission evidence chain")
     verify.add_argument("--id", type=int, required=True)
     verify.set_defaults(func=cmd_verify_evidence)
+
+    prove_cmd = sub.add_parser(
+        "prove", help="execute or re-check a mission and emit a proof report"
+    )
+    prove_cmd.add_argument("--id", type=int, default=None, help="existing mission id")
+    prove_cmd.add_argument("--kind", default="echo", help="kind for a new mission")
+    prove_cmd.add_argument("--text", default=None, help="mission text for a new mission")
+    prove_cmd.add_argument("--payload", default=None, help="JSON payload for a new mission")
+    prove_cmd.add_argument("--dedupe-key", default=None)
+    prove_cmd.add_argument("--worker-id", default="prove")
+    prove_cmd.add_argument("--run", action="store_true", help="run an existing pending mission")
+    prove_cmd.add_argument("--no-run", action="store_true", help="queue but do not execute")
+    prove_cmd.add_argument("--report", default=None, help="write the proof JSON to this path")
+    prove_cmd.set_defaults(func=cmd_prove)
 
     serve_cmd = sub.add_parser("serve", help="run the command application API and PWA")
     serve_cmd.add_argument("--host", default="127.0.0.1")

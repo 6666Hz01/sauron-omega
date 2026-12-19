@@ -19,6 +19,9 @@ python -m sauron --backend sqlite run --cycles 1
 python -m sauron --backend sqlite plan --goal "two checks" \
   --steps '[{"text":"one","kind":"echo"}]' --auto-run
 python -m sauron verify-evidence --id <mission_id>
+python -m sauron --backend sqlite prove --id <mission_id>
+python -m sauron --backend sqlite prove --kind http_probe \
+  --text "prove example.com" --payload '{"url":"https://example.com/"}'
 node --test web/tests/*.test.mjs
 
 # Owner command center (requires SAURON_API_TOKEN)
@@ -46,6 +49,7 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `sauron/workers.py` - `echo`, `http_probe`, `ai_answer`, `council`
 - `sauron/jarvis.py` - deterministic owner command router (`POST /api/jarvis`)
 - `sauron/openapi.py` - loads `docs/openapi.json`, served publicly
+- `sauron/prove.py` - independent end-to-end proof: chain, result hash, evaluator, auditor
 - `sauron/evaluators.py` - independent evaluation and audit
 - `sauron/governance.py` - approval policy, financial hard block
 - `sauron/planner.py` - optional goal-to-mission JSON planner and validation
@@ -102,6 +106,11 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
     routes. `/api/health` and `/api/openapi.json` are the only public API docs.
 23. Groq's current verified default is `openai/gpt-oss-20b`; a configured model
     is not a claim of uptime or quality.
+24. `sauron prove` is conservative: `accepted` requires a terminal verified or
+    no_change mission, valid chain, matching result hash, passing audit and a
+    non-rejected evaluation. It never turns pending/failed/blocked into proof.
+25. Proof is structural and deterministic. It does not establish semantic truth,
+    remote D1 behavior, provider uptime or cloud deployment.
 
 ## Testing notes
 
@@ -128,6 +137,9 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `tests/test_jarvis.py` uses the real service/store/orchestrator for deterministic
   commands and a labelled fake gateway only for the optional fallback.
 - `tests/test_openapi_contract.py` validates `docs/openapi.json` and every `$ref`.
+- `tests/test_prove.py` uses a real loopback HTTP server for the external proof;
+  it also covers duplicate `no_change`, pending rejection, blocked-model
+  rejection and the CLI path. No provider is contacted.
 - `tests/test_cli.py` runs real subprocesses against the memory backend,
   including explicit `plan --auto-run`.
 - Other external HTTP tests mock `requests`; never describe them as real
