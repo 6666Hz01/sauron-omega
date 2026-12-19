@@ -27,7 +27,7 @@ production readiness.
 | JARVIS owner console | Implemented and tested; deterministic commands work without a model |
 | OpenAPI contract | Implemented and validated; served at `/api/openapi.json` |
 | Kill switch | Implemented and tested; blocks execution and the auto-runner |
-| GitHub Actions automation | [CI run 50530639403](https://github.com/6666Hz01/sauron-omega/actions/runs/50530639403) passed on Python 3.11/3.13 and web tests (2026-12-19) |
+| GitHub Actions automation | [CI run 50535348515](https://github.com/6666Hz01/sauron-omega/actions/runs/50535348515) passed on Python 3.11/3.13 and web tests (2026-12-19) |
 | Deployment / release | **Not performed** (owner approval required) |
 
 The legacy `sauron_core.py` MVSO step 1 cycle is preserved and still passes its
