@@ -6,7 +6,7 @@ Date: 2026-12-19 (UTC). Environment: local Linux container, Python 3.13 venv.
 
 ```text
 $ .venv/bin/python -m pytest -q
-215 passed in 23.40s
+215 passed in 23.75s
 
 $ node --test web/tests/*.test.mjs
 7 passed
@@ -72,7 +72,7 @@ independent model consensus or remote D1.
 ## GitHub Actions
 
 The pushed branch `omega/super-max-final` at commit `2efef3a` triggered CI run
-[run 50530418738](https://github.com/6666Hz01/sauron-omega/actions/runs/50530418738) on 2026-12-19. Result: **success**.
+[run 50530639403](https://github.com/6666Hz01/sauron-omega/actions/runs/50530639403) on 2026-12-19. Result: **success**.
 
 ```text
 tests (3.11)  passed
@@ -84,3 +84,22 @@ The run installed `requirements.txt` and executed the full Python and frontend
 suites on GitHub-hosted runners. It does not prove remote D1 or the scheduled
 `sauron-cycle` job; that job still requires D1 repository secrets and was not
 run.
+
+## Live preview check (not a deployment)
+
+The local preview on port 12000 was restarted from this commit and checked over
+HTTPS:
+
+```text
+GET /api/health          -> version 1.5.0, backend sqlite, auth_configured true
+GET /api/openapi.json    -> info.version 1.5.0, 29 paths
+POST /api/auth/login     -> authenticated true, role owner
+POST /api/jarvis         -> intent status, provider groq/openai/gpt-oss-20b
+GET /api/capabilities    -> http_probe REAL_SERVICE_VERIFIED,
+                            model_gateway REAL_SERVICE_VERIFIED,
+                            jarvis_console TESTED, kill_switch TESTED
+```
+
+This is an isolated local preview, not a cloud deployment. The capability
+statuses reflect evidence already in the local SQLite store, including the real
+Groq run recorded above.
