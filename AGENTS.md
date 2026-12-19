@@ -35,6 +35,8 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 ## Layout
 
 - `sauron/config.py` - env-only settings, redacted rendering
+- `sauron/runtime_config.py` - bounded non-secret runtime overrides
+- `sauron/capabilities.py` - truthful capability ledger
 - `sauron/httpclient.py` - retrying JSON POST with bounded backoff
 - `sauron/d1.py` - validated Cloudflare D1 HTTP client
 - `sauron/models.py` - mission state machine and domain models
@@ -85,6 +87,10 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
     actions.
 17. Cancellation is allowed only for pending or blocked missions; running work
     must be recovered by lease expiry, not silently declared cancelled.
+18. `http_probe` resolves once, rejects any non-public A/AAAA answer, connects
+    to the pinned address, preserves Host/SNI, and never follows redirects.
+19. Runtime settings are non-secret, bounded, atomically written and applied on
+    restart; secrets and network-security toggles are environment-only.
 
 ## Testing notes
 
@@ -97,7 +103,10 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - `tests/test_autonomy.py` uses the real service and memory store to start and
   stop the background runner and to verify conflict handling.
 - `tests/test_http_worker.py` and part of `tests/test_orchestrator.py` use real
-  loopback HTTP servers.
+  loopback HTTP servers. `test_http_worker.py` also covers mixed public/private
+  DNS answers, mapped IPv6, CGNAT, link-local, multicast and pinned-connect.
+- `tests/test_runtime_settings.py` covers atomic non-secret settings, bounds,
+  CSRF/auth and the capability ledger; it starts a real loopback HTTP server.
 - `tests/test_api_http.py` starts a real `ThreadingHTTPServer` and uses real
   cookies, CSRF headers, SSE, and static files; it is not a mocked transport.
   It also submits a real loopback `http_probe` mission, verifies it, proves an
@@ -119,7 +128,7 @@ SAURON_AUTO_CYCLE_SECONDS=60 SAURON_AUTO_CYCLE_MISSIONS=1 \
 - Owner approval: `SAURON_OWNER_TOKEN` (operator environment only)
 - Command app: `SAURON_API_TOKEN`, optional `SAURON_SESSION_SECRET`,
   `SAURON_COOKIE_SECURE`, `SAURON_SESSION_TTL_SECONDS`, `SAURON_SSE_SECONDS`
-- Local durability: `SAURON_SQLITE_PATH`
+- Local durability: `SAURON_SQLITE_PATH`, `SAURON_RUNTIME_SETTINGS`
 - Bounded autonomy: `SAURON_AUTO_CYCLE_SECONDS`, `SAURON_AUTO_CYCLE_MISSIONS`
 
 ## Workflow

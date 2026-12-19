@@ -11,6 +11,7 @@ from dataclasses import dataclass, fields
 from urllib.parse import urlparse, urlunparse
 
 from .errors import ConfigError
+from .runtime_config import load_overrides
 
 PROVIDERS = ("none", "cloudflare", "groq", "openai_compatible")
 
@@ -194,7 +195,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        settings = cls(
+        values = dict(
             cf_account_id=_env("CF_ACCOUNT_ID"),
             cf_database_id=_env("CF_DATABASE_ID"),
             cf_token_d1=_env("CF_TOKEN_D1"),
@@ -223,5 +224,7 @@ class Settings:
             session_ttl_seconds=_env_int("SAURON_SESSION_TTL_SECONDS", 43_200),
             sse_seconds=_env_int("SAURON_SSE_SECONDS", 55),
         )
+        values.update(load_overrides())
+        settings = cls(**values)
         settings.validate()
         return settings

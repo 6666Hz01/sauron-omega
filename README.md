@@ -109,6 +109,7 @@ All configuration is environment-only. Never commit real values.
 | `SAURON_LEASE_SECONDS` | No | Claim lease (default 300, minimum 30) |
 | `SAURON_MAX_CYCLES` | No | Bounded work per run (default 1) |
 | `SAURON_SQLITE_PATH` | No | Durable local database path (default `data/sauron.db`) |
+| `SAURON_RUNTIME_SETTINGS` | No | Owner-editable non-secret settings file (default `data/runtime_settings.json`) |
 | `SAURON_AUTO_CYCLE_SECONDS` | No | Background queue interval; `0` disables (default `0`, max 3600) |
 | `SAURON_AUTO_CYCLE_MISSIONS` | No | Missions per auto cycle (default 1, max 5) |
 | `SAURON_RETRY_BASE_SECONDS` | No | Exponential backoff base (default 5) |
@@ -122,6 +123,14 @@ All configuration is environment-only. Never commit real values.
 | `SAURON_SSE_SECONDS` | No | Event-stream window before reconnect (default 55, bounded 5-120) |
 
 `.env.example` lists the same names with placeholders.
+
+## Engineering documents
+
+- [`docs/SECURITY.md`](docs/SECURITY.md) — threat model, SSRF/DNS-pinning fix, residual risks.
+- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — auth, routes, settings and capability ledger.
+- [`docs/CAPABILITY_LEDGER.md`](docs/CAPABILITY_LEDGER.md) — truthful implementation status.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — free-first local/D1/Cloudflare boundaries.
+- [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — exact test and real-probe evidence from 2026-12-19.
 
 ## Owner command center
 
@@ -155,6 +164,8 @@ Key API routes:
 | `/api/engine/run` | POST | Bounded queue cycle |
 | `/api/events/stream` | GET | SSE snapshot stream |
 | `/api/agents`, `/api/governance`, `/api/knowledge`, `/api/alerts` | GET | Operator views |
+| `/api/capabilities` | GET | Truthful capability ledger |
+| `/api/settings` | GET/POST | Read or save bounded non-secret runtime settings |
 
 Security model:
 
@@ -298,7 +309,7 @@ dispatch.
 
 ## Tests: real vs mocked
 
-`python -m pytest -q` currently reports **170 passed**. The frontend suite runs
+`python -m pytest -q` currently reports **199 passed**. The frontend suite runs
 with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 
 | Test file | Network | Notes |
@@ -312,12 +323,13 @@ with `node --test web/tests/*.test.mjs` and reports **7 passed**.
 | `tests/test_d1_sqlite.py` | Local SQLite | Same migration SQL and store code; **not** remote D1. |
 | `tests/test_sqlite_store.py` | Real local SQLite file | Durable reopen, migration idempotency, threaded claim, backend label. |
 | `tests/test_autonomy.py` | None | Real service and memory store; background runner start/stop and conflict handling. |
-| `tests/test_http_worker.py` | Real loopback HTTP | Real `requests` and TCP to a local server. |
+| `tests/test_http_worker.py` | Real loopback HTTP | Real `http.client` and TCP to a local server, including DNS-pinning regression cases. |
 | `tests/test_orchestrator.py` | Real loopback HTTP + in-process workers | End-to-end; failure/approval workers are labelled test doubles. |
 | `tests/test_redaction_governance.py` | None | Secret redaction and approval policy. |
 | `tests/test_cli.py` | None | Subprocess CLI smoke tests with the memory backend, including explicit plan + auto-run. |
 | `tests/test_api_service.py` | None | Real store/orchestrator; doubles are a deterministic fake model gateway and a fake planning response. |
 | `tests/test_api_http.py` | Real loopback HTTP | Real `ThreadingHTTPServer`, cookies, CSRF, SSE, static files, verified `http_probe`, duplicate `no_change`, plan creation, a plan that executes a real loopback probe, and owner cancel. |
+| `tests/test_runtime_settings.py` | Real loopback HTTP | Atomic bounded settings, auth/CSRF, environment merge, and the capability ledger; no external service. |
 | `web/tests/lib.test.mjs` | None | Pure frontend helpers; no DOM or network. |
 
 No test contacts a remote external service, and no test claims remote D1
@@ -327,13 +339,17 @@ works.
 Manual verification (not part of the automated suite): a real `http_probe`
 against `https://example.com` produced `verified`, `chain_ok: true`, and a
 second identical mission produced `no_change` with one `verified_distinct`.
-This used the in-memory store, not remote D1.
+This end-to-end path was repeated on a real SQLite database: status `verified`,
+`chain_ok: true`, external evidence (HTTP 200, 577 bytes), idempotent duplicate
+reuse, and a second identical probe returned `no_change` with
+`verified_distinct` staying at 1. Remote D1 was not exercised.
 
 ## Known limitations
 
 1. Remote D1 has not been exercised; only local SQLite with the same SQL.
-2. `http_probe` validates DNS before the request but does not pin the resolved
-   IP, so DNS rebinding is not fully mitigated.
+2. `http_probe` now resolves once, validates every A/AAAA answer, and connects
+   to the pinned IP with Host/SNI preserved; no external penetration test has
+   been performed.
 3. Long worker calls are heartbeated in the background. If the process dies,
    the lease expires and another worker recovers the mission; a stale worker
    that resumes after losing its lease will fail its finalize guard rather than

@@ -893,13 +893,13 @@ async function renderGovernance() {
 }
 
 async function renderSettings() {
-  const config = await api.config();
+  const [config, runtime] = await Promise.all([api.config(), api.settings()]);
   const provider = config.provider || {};
   const auth = config.auth || {};
   const notifications = localStorage.getItem("sauron.notifications") || "off";
   const root = $("#view-root");
   root.innerHTML = `
-    ${pageHead("Settings", "Read-only server configuration and device preferences.")}
+    ${pageHead("Settings", "Owner configuration, runtime limits and device preferences.")}
     <div class="grid grid--two">
       <section class="card">
         <div class="card__head"><h2>Provider</h2>${chip(provider.configured ? "configured" : "deterministic", provider.configured ? "ok" : "warn")}</div>
@@ -935,6 +935,23 @@ async function renderSettings() {
         </div>
       </section>
     </div>
+    <section class="card" style="margin-top:12px">
+      <div class="card__head"><h2>Runtime settings</h2>${chip(runtime.restart_required_after_save ? "restart to apply" : "live", "warn")}</div>
+      <p class="hint">Only bounded, non-secret operational values are editable. Secrets, provider keys, D1 credentials and network-security toggles stay in environment variables.</p>
+      <form id="settings-form" class="form">
+        <div class="grid grid--two">
+          ${(runtime.fields || []).map((field) => `
+            <label class="field">
+              <span>${h(field.name)}</span>
+              <input name="${h(field.name)}" type="number" min="${h(field.minimum)}" max="${h(field.maximum)}" step="any" value="${h(field.override ?? field.current)}" required>
+              <small class="hint">${h(field.minimum)} – ${h(field.maximum)} · ${h(field.type)}</small>
+            </label>`).join("")}
+        </div>
+        <div class="button-row" style="margin-top:12px">
+          <button class="button button--primary" type="submit">${icon("check")} Save runtime settings</button>
+        </div>
+      </form>
+    </section>
     <section class="card" style="margin-top:12px">
       <div class="card__head"><h2>Limits</h2></div>
       <div class="detail-grid">
@@ -1303,6 +1320,28 @@ async function installApp() {
   state.installPrompt = null;
 }
 
+async function saveRuntimeSettings(event) {
+  if (event) event.preventDefault();
+  const form = $("#settings-form");
+  if (!form) return;
+  const values = {};
+  for (const input of form.querySelectorAll("input[name]")) {
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) {
+      toast(`Invalid value for ${input.name}.`, "bad");
+      return;
+    }
+    values[input.name] = value;
+  }
+  try {
+    await api.saveSettings(values);
+    toast("Runtime settings saved. Restart the server to apply.", "ok");
+    await renderSettings();
+  } catch (error) {
+    toast(error instanceof ApiError ? error.message : "Could not save settings.", "bad");
+  }
+}
+
 function handleAction(event) {
   const actionEl = event.target.closest("[data-action]");
   if (!actionEl) return;
@@ -1331,7 +1370,8 @@ function handleAction(event) {
 
 function handleSubmit(event) {
   const form = event.target;
-  if (form.id === "mission-form") submitMission(event);
+  if (form.id === "settings-form") saveRuntimeSettings(event);
+  else if (form.id === "mission-form") submitMission(event);
   else if (form.id === "plan-form") submitPlan(event);
   else if (form.id === "probe-form") submitProbe(event);
   else if (form.id === "council-form") submitCouncil(event);

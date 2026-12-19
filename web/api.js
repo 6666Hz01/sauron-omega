@@ -90,6 +90,10 @@ export const api = {
   development: () => request("/api/development"),
   evolution: () => request("/api/evolution"),
   config: () => request("/api/config"),
+  capabilities: () => request("/api/capabilities"),
+  settings: () => request("/api/settings"),
+  saveSettings: (values) =>
+    request("/api/settings", { method: "POST", body: { values } }),
   events: (limit = 30) => request(`/api/events${query({ limit })}`),
   evidence: (id) => request(`/api/evidence/${encodeURIComponent(id)}`),
 };

@@ -12,8 +12,10 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlparse
 
+from .capabilities import ledger as capability_ledger
 from .config import Settings
 from .errors import (
+    ConfigError,
     ConflictError,
     GovernanceError,
     NotFoundError,
@@ -29,11 +31,13 @@ from .models import Mission, MissionState, now_iso, parse_iso, sha256_hex
 from .orchestrator import Orchestrator, RegistryPlanner
 from .planner import GoalPlanner, validate_steps
 from .redaction import redact
+from .runtime_config import catalog as runtime_catalog
+from .runtime_config import load_overrides, save_overrides
 from .sqlite import SqliteMissionStore
 from .store import InMemoryStore, MissionStore
 from .workers import AiWorker, CouncilWorker, EchoWorker, HttpProbeWorker
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 KNOWN_KINDS = frozenset({"echo", "http_probe", "ai_answer", "council"})
 PROVIDER_DEFAULT_MODELS = {
     "cloudflare": "@cf/meta/llama-3.1-8b-instruct",
@@ -832,6 +836,45 @@ class SauronService:
             "proposals": [],
             "rollbacks": [],
             "policy": "No self-modification without owner approval.",
+        }
+
+    def capabilities(self) -> dict:
+        return capability_ledger(
+            backend=self._backend_label,
+            d1_configured=self._settings.d1_configured(),
+            gateway_configured=self._gateway is not None,
+        )
+
+    def settings_catalog(self) -> dict:
+        current = {
+            name: getattr(self._settings, name)
+            for name in (
+                "http_timeout",
+                "max_response_bytes",
+                "lease_seconds",
+                "max_cycles",
+                "retry_base_seconds",
+                "retry_max_seconds",
+                "auto_cycle_seconds",
+                "auto_cycle_missions",
+            )
+        }
+        return runtime_catalog(current, load_overrides())
+
+    def save_settings(self, values: dict) -> dict:
+        try:
+            saved = save_overrides(values)
+        except ConfigError as exc:
+            raise ValidationError(str(exc)) from exc
+        return {
+            "saved": True,
+            "restart_required": True,
+            "values": saved,
+            "note": (
+                "Non-secret runtime settings were saved atomically. Restart the "
+                "service to apply them. Secrets and network-security toggles are "
+                "environment-only."
+            ),
         }
 
     def safe_config(self) -> dict:

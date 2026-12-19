@@ -1,8 +1,9 @@
 """HttpProbeWorker tests against a real local HTTP server.
 
-These use real TCP sockets and the real ``requests`` library, but only loopback
-traffic.  No external internet service is contacted.
+These use real TCP sockets and the real ``http.client``/``ssl`` path, but only
+loopback traffic.  No external internet service is contacted.
 """
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -10,7 +11,11 @@ import pytest
 
 from sauron.errors import ValidationError
 from sauron.models import ExecutionStatus, Mission
-from sauron.workers import HttpProbeWorker, validate_target_url
+from sauron.workers import (
+    HttpProbeWorker,
+    resolve_target,
+    validate_target_url,
+)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -123,3 +128,77 @@ def test_missing_url_is_rejected():
     worker = HttpProbeWorker(allow_private=True)
     result = worker.execute(Mission(id=1, mission_text="x", kind="http_probe", payload={}))
     assert result.status is ExecutionStatus.FAILED
+
+
+def _answer(address: str, port: int = 80):
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    sockaddr = (address, port, 0, 0) if family == socket.AF_INET6 else (address, port)
+    return (family, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", sockaddr)
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "224.0.0.1",
+        "192.0.2.10",
+        "198.18.0.1",
+        "::1",
+        "::ffff:127.0.0.1",
+        "fc00::1",
+        "fe80::1",
+    ],
+)
+def test_non_public_and_special_addresses_are_rejected(monkeypatch, address):
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *args, **kwargs: [_answer(address)]
+    )
+    with pytest.raises(ValidationError, match="non-public"):
+        resolve_target("http://example.test/probe")
+
+
+def test_mixed_public_and_private_answers_are_rejected(monkeypatch):
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            _answer("93.184.216.34"),
+            _answer("127.0.0.1"),
+        ],
+    )
+    with pytest.raises(ValidationError, match="non-public"):
+        resolve_target("http://example.test/probe")
+
+
+def test_allow_private_is_explicit_and_still_returns_a_pinned_address(monkeypatch):
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *args, **kwargs: [_answer("127.0.0.1", 8080)]
+    )
+    target = resolve_target("http://example.test:8080/probe?x=1", allow_private=True)
+    assert target.address == "127.0.0.1"
+    assert target.port == 8080
+    assert target.request_target == "/probe?x=1"
+
+
+def test_worker_connects_to_the_pinned_address_not_a_second_resolution(monkeypatch):
+    seen = []
+
+    def fake_create_connection(address, timeout=None):
+        seen.append(address)
+        raise OSError("stop after pinned connect")
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *args, **kwargs: [_answer("127.0.0.1", 80)]
+    )
+    monkeypatch.setattr(socket, "create_connection", fake_create_connection)
+    result = HttpProbeWorker(allow_private=True).execute(
+        mission("http://example.test/probe")
+    )
+    assert result.status is ExecutionStatus.FAILED
+    assert seen == [("127.0.0.1", 80)]

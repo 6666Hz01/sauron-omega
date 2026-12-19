@@ -8,13 +8,13 @@ Workers never certify their own output; evaluation happens elsewhere.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import socket
+import ssl
 import time
-from typing import Any
+from dataclasses import dataclass
 from urllib.parse import urlparse
-
-import requests
 
 from .errors import ValidationError
 from .gateway import ModelGateway
@@ -31,7 +31,64 @@ ALLOWED_METHODS = frozenset({"GET"})
 BLOCKED_HOSTNAMES = frozenset({"localhost", "localhost.localdomain", "metadata.google.internal"})
 
 
-def validate_target_url(url: str, *, allow_private: bool = False) -> str:
+_CGNAT_V4 = ipaddress.ip_network("100.64.0.0/10")
+
+
+@dataclass(frozen=True)
+class PinnedTarget:
+    """A URL resolved once to a concrete, validated destination address."""
+
+    url: str
+    scheme: str
+    host: str
+    port: int
+    address: str
+    request_target: str
+
+
+def _is_non_public(address: ipaddress._BaseAddress) -> bool:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.version == 4 and address in _CGNAT_V4:
+        return True
+    return (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_reserved
+        or address.is_unspecified
+        or not address.is_global
+    )
+
+
+def _resolve_addresses(host: str, port: int) -> list[str]:
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValidationError(f"cannot resolve host '{host}'") from exc
+    addresses: list[str] = []
+    for info in infos:
+        raw = str(info[4][0]).split("%", 1)[0]
+        try:
+            address = ipaddress.ip_address(raw)
+        except ValueError as exc:
+            raise ValidationError(f"host '{host}' returned an invalid address") from exc
+        normalized = str(address)
+        if normalized not in addresses:
+            addresses.append(normalized)
+    if not addresses:
+        raise ValidationError(f"host '{host}' resolved to no addresses")
+    return addresses
+
+
+def resolve_target(url: str, *, allow_private: bool = False) -> PinnedTarget:
+    """Validate a URL and resolve it exactly once.
+
+    Every A/AAAA answer is checked before a connection is attempted.  The
+    worker then connects to the selected literal address, so a second DNS
+    lookup cannot redirect the request (DNS rebinding / TOCTOU).
+    """
     if not isinstance(url, str) or not url.strip():
         raise ValidationError("url is required")
     parsed = urlparse(url.strip())
@@ -45,25 +102,68 @@ def validate_target_url(url: str, *, allow_private: bool = False) -> str:
     if host in BLOCKED_HOSTNAMES:
         raise ValidationError(f"host '{host}' is blocked")
     try:
-        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
-    except OSError as exc:
-        raise ValidationError(f"cannot resolve host '{host}'") from exc
-    if not allow_private:
-        for info in infos:
-            address = ipaddress.ip_address(info[4][0])
-            if (
-                address.is_private
-                or address.is_loopback
-                or address.is_link_local
-                or address.is_multicast
-                or address.is_reserved
-                or address.is_unspecified
-            ):
-                raise ValidationError(
-                    f"host '{host}' resolves to a non-public address; set "
-                    "SAURON_ALLOW_PRIVATE_NETWORK=true only for trusted local testing"
-                )
-    return url.strip()
+        port = parsed.port
+    except ValueError as exc:
+        raise ValidationError("URL contains an invalid port") from exc
+    if port is None:
+        port = 443 if parsed.scheme == "https" else 80
+    if not 1 <= port <= 65535:
+        raise ValidationError("URL port is out of range")
+
+    addresses = _resolve_addresses(host, port)
+    if not allow_private and any(
+        _is_non_public(ipaddress.ip_address(address)) for address in addresses
+    ):
+        raise ValidationError(
+            f"host '{host}' resolves to a non-public address; set "
+            "SAURON_ALLOW_PRIVATE_NETWORK=true only for trusted local testing"
+        )
+
+    request_target = parsed.path or "/"
+    if parsed.query:
+        request_target += "?" + parsed.query
+    return PinnedTarget(
+        url=url.strip(),
+        scheme=parsed.scheme,
+        host=host,
+        port=port,
+        address=addresses[0],
+        request_target=request_target,
+    )
+
+
+def validate_target_url(url: str, *, allow_private: bool = False) -> str:
+    return resolve_target(url, allow_private=allow_private).url
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, target: PinnedTarget, timeout: float):
+        super().__init__(target.host, target.port, timeout=timeout)
+        self._target = target
+
+    def connect(self) -> None:
+        self.sock = socket.create_connection(
+            (self._target.address, self._target.port), self.timeout
+        )
+        self.sock.settimeout(self.timeout)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, target: PinnedTarget, timeout: float):
+        super().__init__(
+            target.host,
+            target.port,
+            timeout=timeout,
+            context=ssl.create_default_context(),
+        )
+        self._target = target
+
+    def connect(self) -> None:
+        sock = socket.create_connection(
+            (self._target.address, self._target.port), self.timeout
+        )
+        sock.settimeout(self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
 class EchoWorker:
@@ -87,7 +187,12 @@ class EchoWorker:
 
 
 class HttpProbeWorker:
-    """Fetch a public URL and record a verifiable external observation."""
+    """Fetch a public URL and record a verifiable external observation.
+
+    The URL is resolved once to a literal address and the socket is opened to
+    that address.  The original hostname is retained for the Host header, TLS
+    SNI and certificate verification.  Redirects are never followed.
+    """
 
     kind = "http_probe"
 
@@ -97,12 +202,10 @@ class HttpProbeWorker:
         allow_private: bool = False,
         max_bytes: int = 262_144,
         timeout: float = 20.0,
-        session: Any = None,
     ):
         self._allow_private = allow_private
         self._max_bytes = max_bytes
         self._timeout = timeout
-        self._session = session or requests
 
     def can_handle(self, mission: Mission) -> bool:
         return mission.kind == self.kind
@@ -114,7 +217,7 @@ class HttpProbeWorker:
         if method not in ALLOWED_METHODS:
             return ExecutionResult.failed(f"method '{redact(method)}' is not allowed")
         try:
-            target = validate_target_url(str(url or ""), allow_private=self._allow_private)
+            target = resolve_target(str(url or ""), allow_private=self._allow_private)
         except ValidationError as exc:
             return ExecutionResult.failed(str(exc))
 
@@ -125,37 +228,37 @@ class HttpProbeWorker:
         timeout = min(max(timeout, 1.0), 60.0)
 
         started = time.monotonic()
+        connection: http.client.HTTPConnection | None = None
         try:
-            response = self._session.get(
-                target,
-                timeout=timeout,
-                allow_redirects=False,
-                stream=True,
-                headers={"User-Agent": "sauron-omega/1.2 (+evidence-probe)"},
+            if target.scheme == "https":
+                connection = _PinnedHTTPSConnection(target, timeout)
+            else:
+                connection = _PinnedHTTPConnection(target, timeout)
+            connection.request(
+                "GET",
+                target.request_target,
+                headers={"User-Agent": "sauron-omega/1.4 (+evidence-probe)"},
             )
-        except requests.RequestException as exc:
-            return ExecutionResult.failed(f"request failed: {exc.__class__.__name__}")
-
-        chunks = []
-        status = int(getattr(response, "status_code", 0))
-        headers = getattr(response, "headers", {}) or {}
-        total = 0
-        try:
-            for chunk in response.iter_content(chunk_size=8192):
+            response = connection.getresponse()
+            status = int(response.status)
+            headers = response.headers
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = response.read(8192)
                 if not chunk:
-                    continue
+                    break
                 total += len(chunk)
                 if total > self._max_bytes:
                     return ExecutionResult.failed(
                         f"response exceeded {self._max_bytes} bytes"
                     )
                 chunks.append(chunk)
-        except (requests.RequestException, AttributeError) as exc:
-            return ExecutionResult.failed(f"response read failed: {exc.__class__.__name__}")
+        except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
+            return ExecutionResult.failed(f"request failed: {exc.__class__.__name__}")
         finally:
-            close = getattr(response, "close", None)
-            if callable(close):
-                close()
+            if connection is not None:
+                connection.close()
 
         elapsed_ms = int((time.monotonic() - started) * 1000)
         body = b"".join(chunks)
@@ -165,13 +268,13 @@ class HttpProbeWorker:
             "content_length": total,
             "elapsed_ms": elapsed_ms,
             "method": method,
-            "url": target,
+            "url": target.url,
         }
         if status < 200 or status >= 300:
             draft = EvidenceDraft(
                 kind="http_probe",
                 source_type=EvidenceSource.EXTERNAL,
-                source=target,
+                source=target.url,
                 content=f"HTTP {status}",
                 meta=meta,
             )
@@ -185,11 +288,11 @@ class HttpProbeWorker:
         draft = EvidenceDraft(
             kind="http_probe",
             source_type=EvidenceSource.EXTERNAL,
-            source=target,
+            source=target.url,
             content=text,
             meta=meta,
         )
-        summary = f"HTTP {status} {total} bytes from {target} in {elapsed_ms}ms"
+        summary = f"HTTP {status} {total} bytes from {target.url} in {elapsed_ms}ms"
         return ExecutionResult.success(summary, [draft], execution_time_ms=elapsed_ms)
 
 
